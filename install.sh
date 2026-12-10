@@ -92,8 +92,11 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Downloading $repo ($ref)..."
-curl -fsSL "https://github.com/$repo/archive/refs/heads/$ref.tar.gz" \
-    | tar -xz -C "$tmp" --strip-components=1
+if ! curl -fsSL "https://github.com/$repo/archive/$ref.tar.gz" -o "$tmp/source.tar.gz"; then
+    echo "Could not download $repo at $ref." >&2
+    exit 1
+fi
+tar -xzf "$tmp/source.tar.gz" -C "$tmp" --strip-components=1
 
 echo "Configuring..."
 if ! cmake -S "$tmp" -B "$tmp/build" -DCMAKE_BUILD_TYPE=Release; then

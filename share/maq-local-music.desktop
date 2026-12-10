@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Maq Local Music
-Name[es]=Maq Local Music
-Name[da]=Maq Local Music
-Name[ar]=Maq Local Music
+Name=maq-local-music
+Name[es]=maq-local-music
+Name[da]=maq-local-music
+Name[ar]=maq-local-music
 Comment=Local music player with folder tree, library, and playing queue
 Comment[es]=Reproductor de música local con árbol de carpetas, biblioteca y lista en curso
 Comment[da]=Lokal musikafspiller med mappetræ, bibliotek og afspilningskø

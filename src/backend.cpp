@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QWindow>
@@ -31,8 +32,15 @@ QJsonObject trackToJson(const Track &t) {
     o.insert(QStringLiteral("folder"), t.folder);
     o.insert(QStringLiteral("title"), t.title);
     o.insert(QStringLiteral("artist"), t.artist);
+    o.insert(QStringLiteral("albumArtist"), t.albumArtist);
     o.insert(QStringLiteral("album"), t.album);
+    o.insert(QStringLiteral("lyrics"), t.lyrics);
+    o.insert(QStringLiteral("codecName"), t.codecName);
+    o.insert(QStringLiteral("coverArtPath"), t.coverArtPath);
     o.insert(QStringLiteral("trackNumber"), t.trackNumber);
+    o.insert(QStringLiteral("year"), t.year);
+    o.insert(QStringLiteral("bitrateKbps"), t.bitrateKbps);
+    o.insert(QStringLiteral("hasEmbeddedArtwork"), t.hasEmbeddedArtwork);
     o.insert(QStringLiteral("durationMs"), static_cast<double>(t.durationMs));
     o.insert(QStringLiteral("modifiedMs"), static_cast<double>(t.modifiedMs));
     o.insert(QStringLiteral("size"), static_cast<double>(t.size));
@@ -46,12 +54,23 @@ Track trackFromJson(const QJsonObject &o) {
     t.folder = o.value(QStringLiteral("folder")).toString();
     t.title = o.value(QStringLiteral("title")).toString();
     t.artist = o.value(QStringLiteral("artist")).toString();
+    t.albumArtist = o.value(QStringLiteral("albumArtist")).toString();
     t.album = o.value(QStringLiteral("album")).toString();
+    t.lyrics = o.value(QStringLiteral("lyrics")).toString();
+    t.codecName = o.value(QStringLiteral("codecName")).toString();
+    t.coverArtPath = o.value(QStringLiteral("coverArtPath")).toString();
     t.trackNumber = o.value(QStringLiteral("trackNumber")).toInt();
+    t.year = o.value(QStringLiteral("year")).toInt();
+    t.bitrateKbps = o.value(QStringLiteral("bitrateKbps")).toInt();
+    t.hasEmbeddedArtwork = o.value(QStringLiteral("hasEmbeddedArtwork")).toBool();
     t.durationMs = static_cast<qint64>(o.value(QStringLiteral("durationMs")).toDouble());
     t.modifiedMs = static_cast<qint64>(o.value(QStringLiteral("modifiedMs")).toDouble());
     t.size = static_cast<qint64>(o.value(QStringLiteral("size")).toDouble());
     t.metadataLoaded = o.value(QStringLiteral("metadataLoaded")).toBool();
+    if (!o.contains(QStringLiteral("year")) || !o.contains(QStringLiteral("codecName"))
+        || !o.contains(QStringLiteral("coverArtPath")) || !o.contains(QStringLiteral("bitrateKbps"))
+        || !o.contains(QStringLiteral("albumArtist")) || !o.contains(QStringLiteral("lyrics")))
+        t.metadataLoaded = false;
     return t;
 }
 
@@ -86,6 +105,7 @@ Backend::Backend(AudioEngine *audio,
         if (m_positionMs != pos) {
             m_positionMs = pos;
             emit positionChanged();
+            emit lyricsChanged();
         }
     });
     connect(m_audio, &AudioEngine::durationChanged, this, [this](qint64 dur) {
@@ -96,6 +116,10 @@ Backend::Backend(AudioEngine *audio,
     });
     connect(m_audio, &AudioEngine::mediaEnded, this, &Backend::onMediaEnded);
     connect(m_audio, &AudioEngine::errorOccurred, this, &Backend::setStatusError);
+    connect(m_audio, &AudioEngine::visualizerLevelsChanged, this, [this](const QVariantList &levels) {
+        m_visualizerLevels = levels;
+        emit visualizerLevelsChanged();
+    });
 
     connect(m_picker, &FilePicker::folderPicked, this, &Backend::addRootFolder);
     connect(m_picker, &FilePicker::failed, this, &Backend::setStatusError);
@@ -109,6 +133,7 @@ Backend::Backend(AudioEngine *audio,
     connect(&m_queueModel, &QueueModel::currentIndexChanged, this, [this]() {
         emit playbackChanged();
         emit currentTrackChanged();
+        emit lyricsChanged();
     });
 
     loadState(autoDefaultMusicFolder, initialRoots);
@@ -139,6 +164,22 @@ void Backend::setSearchQuery(const QString &query) {
     emit searchQueryChanged();
 }
 
+void Backend::setLibraryColumnOrder(const QString &order) {
+    if (m_libraryColumnOrder == order)
+        return;
+    m_libraryColumnOrder = order;
+    emit libraryColumnOrderChanged();
+    saveState();
+}
+
+void Backend::setLibraryColumnWidths(const QString &widths) {
+    if (m_libraryColumnWidths == widths)
+        return;
+    m_libraryColumnWidths = widths;
+    emit libraryColumnWidthsChanged();
+    saveState();
+}
+
 QString Backend::currentTitle() const {
     return m_queueModel.trackAt(m_queueModel.currentIndex()).title;
 }
@@ -153,6 +194,96 @@ QString Backend::currentAlbum() const {
 
 QString Backend::currentPath() const {
     return m_queueModel.trackAt(m_queueModel.currentIndex()).path;
+}
+
+QUrl Backend::currentCoverArtUrl() const {
+    const QString path = m_queueModel.trackAt(m_queueModel.currentIndex()).coverArtPath;
+    return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+}
+
+namespace {
+
+struct LyricCue {
+    qint64 positionMs = -1;
+    QString text;
+};
+
+QList<LyricCue> lyricCues(const QString &raw, QStringList *plainLines = nullptr) {
+    QList<LyricCue> cues;
+    static const QRegularExpression timestamp(QStringLiteral("\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]"));
+    static const QRegularExpression metadataLine(QStringLiteral("^\\[(?:ar|al|ti|by|re|ve|length|offset):.*\\]$"),
+                                                 QRegularExpression::CaseInsensitiveOption);
+    const QStringList lines = raw.split(QLatin1Char('\n'));
+    for (QString line : lines) {
+        line = line.trimmed();
+        if (line.isEmpty() || metadataLine.match(line).hasMatch())
+            continue;
+        QList<qint64> stamps;
+        auto matches = timestamp.globalMatch(line);
+        while (matches.hasNext()) {
+            const QRegularExpressionMatch match = matches.next();
+            const int minutes = match.captured(1).toInt();
+            const int seconds = match.captured(2).toInt();
+            QString fraction = match.captured(3);
+            int millis = 0;
+            if (!fraction.isEmpty()) {
+                if (fraction.size() == 1)
+                    fraction += QStringLiteral("00");
+                else if (fraction.size() == 2)
+                    fraction += QLatin1Char('0');
+                millis = fraction.left(3).toInt();
+            }
+            stamps.append((minutes * 60LL + seconds) * 1000 + millis);
+        }
+        line.remove(timestamp);
+        line = line.trimmed();
+        if (line.isEmpty())
+            continue;
+        if (plainLines)
+            plainLines->append(line);
+        for (qint64 stamp : stamps)
+            cues.append({stamp, line});
+    }
+    std::stable_sort(cues.begin(), cues.end(), [](const LyricCue &a, const LyricCue &b) {
+        return a.positionMs < b.positionMs;
+    });
+    return cues;
+}
+
+} // namespace
+
+QStringList Backend::currentLyricsLines() const {
+    const Track track = m_queueModel.trackAt(m_queueModel.currentIndex());
+    if (!track.lyrics.trimmed().isEmpty()) {
+        const QList<LyricCue> cues = lyricCues(track.lyrics);
+        if (!cues.isEmpty()) {
+            QStringList timedLines;
+            for (const LyricCue &cue : cues)
+                timedLines.append(cue.text);
+            return timedLines;
+        }
+        QStringList plainLines;
+        lyricCues(track.lyrics, &plainLines);
+        if (!plainLines.isEmpty())
+            return plainLines;
+    }
+    return {tr("sin letra en los metadatos")};
+}
+
+int Backend::currentLyricIndex() const {
+    const Track track = m_queueModel.trackAt(m_queueModel.currentIndex());
+    if (track.lyrics.trimmed().isEmpty())
+        return -1;
+    const QList<LyricCue> cues = lyricCues(track.lyrics);
+    if (cues.isEmpty())
+        return -1;
+    int active = -1;
+    for (int i = 0; i < cues.size(); ++i) {
+        if (cues[i].positionMs > m_positionMs)
+            break;
+        active = i;
+    }
+    return active;
 }
 
 bool Backend::hasCurrentTrack() const {
@@ -231,7 +362,9 @@ void Backend::rescan() {
     m_scanDone = 0;
     m_scanTotal = 0;
     emit scanningChanged();
-    m_scanner.startScan(m_rootFolders, m_libraryModel.cachedTracksByPath(), m_ffprobe);
+    const QString artworkDirectory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                                     + QStringLiteral("/artwork");
+    m_scanner.startScan(m_rootFolders, m_libraryModel.cachedTracksByPath(), m_ffprobe, artworkDirectory);
 }
 
 void Backend::selectFolderRow(int row) {
@@ -280,11 +413,29 @@ void Backend::playAllFiltered() {
 }
 
 void Backend::enqueueLibraryRow(int row) {
-    const Track track = m_libraryModel.trackAt(row);
+    enqueueTrackPath(m_libraryModel.trackAt(row).path);
+}
+
+void Backend::enqueueTrackPath(const QString &path) {
+    const Track track = m_libraryModel.trackForPath(path);
     if (track.path.isEmpty())
         return;
     const bool wasEmpty = m_queueModel.count() == 0;
     m_queueModel.appendTracks({track});
+    if (wasEmpty) {
+        m_queueModel.setCurrentIndex(0);
+        m_audioLoadedForCurrent = false;
+        updateDurationFromCurrentTrack();
+    }
+    saveState();
+}
+
+void Backend::enqueueTrackAtQueuePosition(const QString &path, int queuePosition) {
+    const Track track = m_libraryModel.trackForPath(path);
+    if (track.path.isEmpty())
+        return;
+    const bool wasEmpty = m_queueModel.count() == 0;
+    m_queueModel.insertTracks(queuePosition, {track});
     if (wasEmpty) {
         m_queueModel.setCurrentIndex(0);
         m_audioLoadedForCurrent = false;
@@ -299,6 +450,29 @@ void Backend::enqueueAllFiltered() {
         return;
     const bool wasEmpty = m_queueModel.count() == 0;
     m_queueModel.appendTracks(tracks);
+    if (wasEmpty) {
+        m_queueModel.setCurrentIndex(0);
+        m_audioLoadedForCurrent = false;
+        updateDurationFromCurrentTrack();
+    }
+    saveState();
+}
+
+void Backend::playAlbumFromLibraryPath(const QString &path) {
+    const QList<Track> tracks = m_libraryModel.tracksForAlbumPath(path);
+    if (tracks.isEmpty())
+        return;
+    m_shuffleHistory.clear();
+    m_queueModel.setQueue(tracks, 0);
+    startActiveTrack(0);
+}
+
+void Backend::enqueueAlbumAtQueuePosition(const QString &path, int queuePosition) {
+    const QList<Track> tracks = m_libraryModel.tracksForAlbumPath(path);
+    if (tracks.isEmpty())
+        return;
+    const bool wasEmpty = m_queueModel.count() == 0;
+    m_queueModel.insertTracks(queuePosition, tracks);
     if (wasEmpty) {
         m_queueModel.setCurrentIndex(0);
         m_audioLoadedForCurrent = false;
@@ -439,6 +613,7 @@ void Backend::nextTrack() {
         m_audioLoadedForCurrent = false;
         m_positionMs = 0;
         emit positionChanged();
+        emit lyricsChanged();
     }
 }
 
@@ -476,6 +651,7 @@ void Backend::seek(qint64 positionMs) {
     if (m_positionMs != clamped) {
         m_positionMs = clamped;
         emit positionChanged();
+        emit lyricsChanged();
     }
 }
 
@@ -521,6 +697,7 @@ void Backend::startActiveTrack(int queueIndex) {
     m_positionMs = 0;
     m_durationMs = track.durationMs;
     emit positionChanged();
+    emit lyricsChanged();
     emit durationChanged();
     m_audio->playTrack(track.path);
 }
@@ -530,6 +707,8 @@ void Backend::onDiscoveryReady(quint64, const QList<Track> &tracks) {
     m_folderModel.setTreeData(m_rootFolders, tracks);
     m_queueModel.updateTracks(m_libraryModel.cachedTracksByPath());
     updateDurationFromCurrentTrack();
+    emit currentTrackChanged();
+    emit lyricsChanged();
 }
 
 void Backend::onMetadataBatch(quint64, const QList<Track> &tracks, int done, int total) {
@@ -539,6 +718,8 @@ void Backend::onMetadataBatch(quint64, const QList<Track> &tracks, int done, int
         byPath.insert(t.path, t);
     m_queueModel.updateTracks(byPath);
     updateDurationFromCurrentTrack();
+    emit currentTrackChanged();
+    emit lyricsChanged();
 
     m_scanDone = done;
     m_scanTotal = total;
@@ -605,6 +786,10 @@ void Backend::loadState(bool allowDefaultMusicFolder, const QStringList &overrid
         }
 
         m_selectedFolder = cleanDir(root.value(QStringLiteral("selectedFolder")).toString());
+        m_libraryColumnOrder = root.value(QStringLiteral("libraryColumnOrder"))
+                                   .toString(m_libraryColumnOrder);
+        m_libraryColumnWidths = root.value(QStringLiteral("libraryColumnWidths"))
+                                    .toString(m_libraryColumnWidths);
         if (!m_selectedFolder.isEmpty() && !QFileInfo(m_selectedFolder).isDir())
             m_selectedFolder.clear();
 
@@ -685,6 +870,8 @@ void Backend::saveState() const {
         rootsArr.append(r);
     root.insert(QStringLiteral("rootFolders"), rootsArr);
     root.insert(QStringLiteral("selectedFolder"), m_selectedFolder);
+    root.insert(QStringLiteral("libraryColumnOrder"), m_libraryColumnOrder);
+    root.insert(QStringLiteral("libraryColumnWidths"), m_libraryColumnWidths);
     root.insert(QStringLiteral("volume"), m_volume);
     root.insert(QStringLiteral("muted"), m_muted);
     root.insert(QStringLiteral("shuffle"), m_shuffle);

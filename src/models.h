@@ -91,7 +91,18 @@ public:
         SubtitleRole,
         DurationMsRole,
         DurationTextRole,
-        TrackNumberRole
+        TrackNumberRole,
+        YearRole,
+        AlbumHeaderRole,
+        AlbumArtistRole,
+        AlbumTitleRole,
+        AlbumYearRole,
+        AlbumTrackCountRole,
+        AlbumDurationTextRole,
+        AlbumBitrateKbpsRole,
+        AlbumFormatsRole,
+        AlbumSizeBytesRole,
+        AlbumCoverUrlRole
     };
 
     explicit LibraryModel(QObject *parent = nullptr);
@@ -107,6 +118,8 @@ public:
     int totalCount() const { return m_allTracks.size(); }
     int filteredCount() const { return m_filtered.size(); }
     Track trackAt(int row) const;
+    Track trackForPath(const QString &path) const;
+    QList<Track> tracksForAlbumPath(const QString &path) const;
     QList<Track> filteredTracks() const;
     QList<Track> tracksInFolder(const QString &folderPath) const;
     QHash<QString, Track> cachedTracksByPath() const;
@@ -116,11 +129,29 @@ signals:
 
 private:
     void refilter();
+    void rebuildAlbumSummaries();
+    static QString albumGroupKey(const Track &track);
+    static void sortTracksByAlbum(QList<Track> &tracks);
     static bool matchesFolder(const Track &track, const QString &folderPath);
     static bool matchesSearch(const Track &track, const QStringList &terms);
     static QString subtitleFor(const Track &track);
 
     QList<Track> m_allTracks;
+    struct AlbumSummary {
+        QString artist;
+        QString album;
+        QString coverArtPath;
+        QSet<QString> formats;
+        int year = 0;
+        int trackCount = 0;
+        qint64 durationMs = 0;
+        qint64 sizeBytes = 0;
+        qint64 bitrateDurationSum = 0;
+        qint64 bitrateDurationMs = 0;
+        qint64 bitrateSum = 0;
+        int bitrateCount = 0;
+    };
+    QHash<QString, AlbumSummary> m_albumSummaries;
     QHash<QString, int> m_indexByPath;
     QList<int> m_filtered;
     QString m_folderFilter;
@@ -141,7 +172,8 @@ public:
         SubtitleRole,
         DurationMsRole,
         DurationTextRole,
-        CurrentRole
+        CurrentRole,
+        CoverArtUrlRole
     };
 
     explicit QueueModel(QObject *parent = nullptr);
@@ -157,6 +189,7 @@ public:
 
     void setQueue(const QList<Track> &tracks, int currentIndex);
     void appendTracks(const QList<Track> &tracks);
+    void insertTracks(int row, const QList<Track> &tracks);
     void setCurrentIndex(int index);
     bool removeAt(int index);
     bool moveItem(int from, int to);

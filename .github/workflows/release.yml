@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build release
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git for the checkout
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: pacman -S --noconfirm --needed base-devel cmake dbus qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-wayland ffmpeg
+
+      - name: Set up a user and a locale like a desktop's
+        run: |
+          useradd -m builder
+          chown -R builder .
+          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+          locale-gen
+
+      - name: Test
+        run: su builder -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+      - name: Build release files
+        run: |
+          su builder -c 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr'
+          su builder -c 'cmake --build build -j"$(nproc)"'
+          su builder -c 'mkdir -p pkg && DESTDIR="$PWD/pkg" cmake --install build'
+          tar -C pkg -czf "maq-local-music-${GITHUB_REF_NAME}-x86_64.tar.gz" .
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: maq-local-music-${{ github.ref_name }}-x86_64.tar.gz
+          generate_release_notes: true

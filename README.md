@@ -2,13 +2,85 @@
 
 ![Maq Local Music](docs/screenshot.png)
 
-A keyboard-first local music player for Omarchy built with C++ and Qt Quick. Browse your music folders as a tree, search and filter your library, and manage the current playing queue while following your Omarchy theme and language live.
+A local music player for Omarchy. It is built around the metadata stored in your
+own audio files: title, artist, album, album artist, year, track number,
+duration, bitrate, embedded cover art and lyrics are read from the files and
+their folders.
+
+**It does not connect to the internet.** There are no online searches, no lyrics
+lookups, no cover downloads and no telemetry. Everything it shows comes from your
+local library, its files and its metadata.
+
+> **AI-generated code:** the source code in this repository was generated with
+> AI assistance. It is published as-is, together with its tests and build
+> instructions, so you can inspect, build and modify it.
+
+## Install
+
+On Omarchy (or Arch Linux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maq-miguel-quinteros/maq-local-music/main/install.sh | bash
+```
+
+The installer downloads the current source from GitHub, builds it, and installs
+it for your user under `~/.local` (no `sudo`). It does not touch your music or
+your configuration.
+
+The first time, make sure the build dependencies are installed:
+
+```bash
+omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-wayland ffmpeg
+```
+
+After installing, open **maq-local-music** from the app launcher (`Super +
+Space`), or run `maq-local-music`.
+
+### Update
+
+Run the same command again. It downloads the latest `main`, rebuilds and
+replaces the installed copy:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maq-miguel-quinteros/maq-local-music/main/install.sh | bash
+```
+
+Close the app before updating.
+
+### Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maq-miguel-quinteros/maq-local-music/main/install.sh | bash -s -- --uninstall
+```
+
+This removes the program, the launcher entry and the icon. Your music, play
+queue and app data are left untouched.
+
+## Build from source
+
+```bash
+./bin/build
+./bin/test
+cmake --install build --prefix ~/.local
+```
+
+Requirements: CMake 3.21+, a C++17 compiler, and Qt 6.8+ with Core, Gui,
+Network, Qml, Quick, QuickControls2, DBus, Multimedia, Concurrent and Test.
+`ffmpeg`/`ffprobe` are optional at build time; when present, the app uses them to
+read tags and extract embedded cover art. On Omarchy:
+
+```bash
+omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-wayland ffmpeg
+```
 
 ## Features
 
 - **Folder Tree**: Browse local music directories recursively, expand/collapse subfolders, filter the library by folder, and play or enqueue entire folders.
 - **Library**: Fast asynchronous discovery with background `ffprobe` metadata indexing and instant search across title, artist, album, and path.
+- **Album headers**: Tracks are grouped by album with cover art, artist, title, year, total duration, average bitrate, file count, codecs and size.
 - **Playing Queue**: Play, pause, seek, shuffle, cycle repeat (Off / All / One), reorder tracks, remove items, and restore your queue across launches.
+- **Lyrics**: Reads lyrics from track metadata. Timed LRC lyrics follow the current line during playback; plain lyrics are shown without highlighting; tracks without lyrics show `sin letra en los metadatos`.
+- **Player bar**: Album cover, transport controls, vertical volume with mute toggle, and a 12-band spectrum visualizer driven by the decoded audio.
 - **Omarchy Native**: Follows the active Omarchy theme (light or dark), Hyprland window rounding, and desktop language live, and opens folders via `xdg-desktop-portal`.
 
 ## Keyboard Shortcuts
@@ -32,10 +104,6 @@ A keyboard-first local music player for Omarchy built with C++ and Qt Quick. Bro
 | `?` or `F1` | Show or hide the shortcuts |
 | `Q` or `Ctrl+Q` | Quit |
 
-## Build and Test
+## License
 
-```bash
-./bin/build
-./bin/test
-cmake --install build --prefix ~/.local
-```
+MIT. See [LICENSE](LICENSE).

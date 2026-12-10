@@ -17,7 +17,7 @@ public:
     ~LibraryScanner() override;
 
     void startScan(const QStringList &roots, const QHash<QString, Track> &cachedByPath,
-                   const QString &ffprobeExecutable = {});
+                   const QString &ffprobeExecutable = {}, const QString &artworkDirectory = {});
     void cancel();
 
     static bool isAudioFile(const QString &fileName);

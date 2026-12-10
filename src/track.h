@@ -8,8 +8,15 @@ struct Track {
     QString folder;
     QString title;
     QString artist;
+    QString albumArtist;
     QString album;
+    QString lyrics;
+    QString codecName;
+    QString coverArtPath;
     int trackNumber = 0;
+    int year = 0;
+    int bitrateKbps = 0;
+    bool hasEmbeddedArtwork = false;
     qint64 durationMs = 0;
     qint64 modifiedMs = 0;
     qint64 size = 0;
@@ -17,7 +24,11 @@ struct Track {
 
     bool operator==(const Track &other) const {
         return path == other.path && folder == other.folder && title == other.title
-            && artist == other.artist && album == other.album && trackNumber == other.trackNumber
+            && artist == other.artist && albumArtist == other.albumArtist
+            && album == other.album && lyrics == other.lyrics && codecName == other.codecName
+            && coverArtPath == other.coverArtPath && trackNumber == other.trackNumber
+            && year == other.year && bitrateKbps == other.bitrateKbps
+            && hasEmbeddedArtwork == other.hasEmbeddedArtwork
             && durationMs == other.durationMs && modifiedMs == other.modifiedMs
             && size == other.size && metadataLoaded == other.metadataLoaded;
     }

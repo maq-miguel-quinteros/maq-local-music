@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 // Abstract audio playback interface so production lazily creates Qt Multimedia
 // only on first playback and tests can run offscreen with no audio daemon.
@@ -27,4 +28,5 @@ signals:
     void durationChanged(qint64 durationMs);
     void mediaEnded();
     void errorOccurred(const QString &message);
+    void visualizerLevelsChanged(const QVariantList &levels);
 };

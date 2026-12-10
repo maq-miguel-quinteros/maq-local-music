@@ -3,7 +3,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QUrl>
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 namespace {
@@ -23,6 +25,17 @@ QString trackSubtitle(const Track &track) {
     if (!track.album.isEmpty())
         return track.album;
     return QFileInfo(track.folder).fileName();
+}
+
+QString trackFormat(const Track &track) {
+    if (!track.codecName.isEmpty())
+        return track.codecName.toUpper();
+    const QString extension = QFileInfo(track.path).suffix();
+    return extension.isEmpty() ? QString() : extension.toUpper();
+}
+
+QString albumArtistName(const Track &track) {
+    return track.albumArtist.trimmed().isEmpty() ? track.artist : track.albumArtist;
 }
 
 } // namespace
@@ -328,6 +341,49 @@ QVariant LibraryModel::data(const QModelIndex &index, int role) const {
         return formatDuration(t.durationMs);
     case TrackNumberRole:
         return t.trackNumber;
+    case YearRole:
+        return t.year;
+    case AlbumHeaderRole:
+        return index.row() == 0
+            || albumGroupKey(t) != albumGroupKey(m_allTracks[m_filtered[index.row() - 1]]);
+    case AlbumArtistRole:
+    case AlbumTitleRole:
+    case AlbumYearRole:
+    case AlbumTrackCountRole:
+    case AlbumDurationTextRole:
+    case AlbumBitrateKbpsRole:
+    case AlbumFormatsRole:
+    case AlbumSizeBytesRole:
+    case AlbumCoverUrlRole: {
+        const auto summaryIt = m_albumSummaries.constFind(albumGroupKey(t));
+        if (summaryIt == m_albumSummaries.constEnd())
+            return {};
+        const AlbumSummary &summary = summaryIt.value();
+        switch (role) {
+        case AlbumArtistRole: return summary.artist;
+        case AlbumTitleRole: return summary.album;
+        case AlbumYearRole: return summary.year;
+        case AlbumTrackCountRole: return summary.trackCount;
+        case AlbumDurationTextRole: return formatDuration(summary.durationMs);
+        case AlbumBitrateKbpsRole:
+            if (summary.bitrateDurationMs > 0)
+                return static_cast<int>(std::llround(static_cast<double>(summary.bitrateDurationSum)
+                                                     / summary.bitrateDurationMs));
+            return summary.trackCount > 0
+                ? static_cast<int>(std::llround(static_cast<double>(summary.bitrateSum)
+                                                 / std::max(1, summary.bitrateCount)))
+                : 0;
+        case AlbumFormatsRole: {
+            QStringList formats = summary.formats.values();
+            formats.sort(Qt::CaseInsensitive);
+            return formats.join(QStringLiteral(" · "));
+        }
+        case AlbumSizeBytesRole: return summary.sizeBytes;
+        case AlbumCoverUrlRole:
+            return summary.coverArtPath.isEmpty() ? QVariant() : QVariant(QUrl::fromLocalFile(summary.coverArtPath));
+        default: return {};
+        }
+    }
     default:
         return {};
     }
@@ -344,29 +400,29 @@ QHash<int, QByteArray> LibraryModel::roleNames() const {
         {DurationMsRole, "durationMs"},
         {DurationTextRole, "durationText"},
         {TrackNumberRole, "trackNumber"},
+        {YearRole, "year"},
+        {AlbumHeaderRole, "albumHeader"},
+        {AlbumArtistRole, "albumArtist"},
+        {AlbumTitleRole, "albumTitle"},
+        {AlbumYearRole, "albumYear"},
+        {AlbumTrackCountRole, "albumTrackCount"},
+        {AlbumDurationTextRole, "albumDurationText"},
+        {AlbumBitrateKbpsRole, "albumBitrateKbps"},
+        {AlbumFormatsRole, "albumFormats"},
+        {AlbumSizeBytesRole, "albumSizeBytes"},
+        {AlbumCoverUrlRole, "albumCoverUrl"},
     };
 }
 
 void LibraryModel::setTracks(const QList<Track> &tracks) {
     m_allTracks = tracks;
-    std::sort(m_allTracks.begin(), m_allTracks.end(), [](const Track &a, const Track &b) {
-        const int folderCmp = a.folder.compare(b.folder, Qt::CaseInsensitive);
-        if (folderCmp != 0)
-            return folderCmp < 0;
-        const int trackA = a.trackNumber > 0 ? a.trackNumber : 999999;
-        const int trackB = b.trackNumber > 0 ? b.trackNumber : 999999;
-        if (trackA != trackB)
-            return trackA < trackB;
-        const int titleCmp = a.title.compare(b.title, Qt::CaseInsensitive);
-        if (titleCmp != 0)
-            return titleCmp < 0;
-        return a.path < b.path;
-    });
+    sortTracksByAlbum(m_allTracks);
     m_indexByPath.clear();
     m_indexByPath.reserve(m_allTracks.size());
     for (int i = 0; i < m_allTracks.size(); ++i)
         m_indexByPath.insert(m_allTracks[i].path, i);
 
+    rebuildAlbumSummaries();
     refilter();
 }
 
@@ -386,17 +442,73 @@ void LibraryModel::updateTracks(const QList<Track> &updated) {
     if (changedAllIndices.isEmpty())
         return;
 
-    if (!m_searchQuery.trimmed().isEmpty()) {
-        // Metadata updates can cause newly tagged artist/album/title to match search.
-        refilter();
-        return;
-    }
+    // Metadata updates can change the album group or any visible group summary.
+    sortTracksByAlbum(m_allTracks);
+    m_indexByPath.clear();
+    for (int i = 0; i < m_allTracks.size(); ++i)
+        m_indexByPath.insert(m_allTracks[i].path, i);
+    rebuildAlbumSummaries();
+    refilter();
+}
 
-    for (int row = 0; row < m_filtered.size(); ++row) {
-        if (changedAllIndices.contains(m_filtered[row])) {
-            const QModelIndex idx = index(row);
-            emit dataChanged(idx, idx);
+QString LibraryModel::albumGroupKey(const Track &track) {
+    const QString album = track.album.trimmed();
+    const QString artist = albumArtistName(track).trimmed();
+    if (album.isEmpty() || artist.isEmpty())
+        return cleanFolderPath(track.folder).toCaseFolded();
+    return artist.toCaseFolded() + QChar(0x1f) + album.toCaseFolded();
+}
+
+void LibraryModel::sortTracksByAlbum(QList<Track> &tracks) {
+    QHash<QString, int> albumOrder;
+    for (const Track &track : tracks) {
+        const QString key = albumGroupKey(track);
+        if (!albumOrder.contains(key))
+            albumOrder.insert(key, albumOrder.size());
+    }
+    std::sort(tracks.begin(), tracks.end(), [&albumOrder](const Track &a, const Track &b) {
+        const QString keyA = albumGroupKey(a);
+        const QString keyB = albumGroupKey(b);
+        const int orderA = albumOrder.value(keyA);
+        const int orderB = albumOrder.value(keyB);
+        if (orderA != orderB)
+            return orderA < orderB;
+        const int trackA = a.trackNumber > 0 ? a.trackNumber : 999999;
+        const int trackB = b.trackNumber > 0 ? b.trackNumber : 999999;
+        if (trackA != trackB)
+            return trackA < trackB;
+        const int titleCmp = a.title.compare(b.title, Qt::CaseInsensitive);
+        return titleCmp != 0 ? titleCmp < 0 : a.path < b.path;
+    });
+}
+
+void LibraryModel::rebuildAlbumSummaries() {
+    m_albumSummaries.clear();
+    for (const Track &track : m_allTracks) {
+        AlbumSummary &summary = m_albumSummaries[albumGroupKey(track)];
+        if (summary.trackCount == 0) {
+            summary.artist = albumArtistName(track);
+            summary.album = track.album.isEmpty() ? QFileInfo(track.folder).fileName() : track.album;
         }
+        if (summary.year == 0 && track.year > 0)
+            summary.year = track.year;
+        if (summary.coverArtPath.isEmpty() && !track.coverArtPath.isEmpty())
+            summary.coverArtPath = track.coverArtPath;
+        if (track.durationMs > 0)
+            summary.durationMs += track.durationMs;
+        summary.sizeBytes += std::max<qint64>(0, track.size);
+        if (track.bitrateKbps > 0) {
+            if (track.durationMs > 0) {
+                summary.bitrateDurationSum += static_cast<qint64>(track.bitrateKbps) * track.durationMs;
+                summary.bitrateDurationMs += track.durationMs;
+            }
+            summary.bitrateSum += track.bitrateKbps;
+            ++summary.bitrateCount;
+        }
+        const QString format = trackFormat(track);
+        if (!format.isEmpty())
+            summary.formats.insert(format);
+        ++summary.trackCount;
     }
 }
 
@@ -436,6 +548,7 @@ bool LibraryModel::matchesSearch(const Track &track, const QStringList &terms) {
         if (!track.title.contains(term, Qt::CaseInsensitive)
             && !track.artist.contains(term, Qt::CaseInsensitive)
             && !track.album.contains(term, Qt::CaseInsensitive)
+            && (track.year <= 0 || !QString::number(track.year).contains(term, Qt::CaseInsensitive))
             && !track.path.contains(term, Qt::CaseInsensitive)) {
             return false;
         }
@@ -451,6 +564,24 @@ Track LibraryModel::trackAt(int row) const {
     if (row < 0 || row >= m_filtered.size())
         return {};
     return m_allTracks[m_filtered[row]];
+}
+
+Track LibraryModel::trackForPath(const QString &path) const {
+    const auto it = m_indexByPath.constFind(path);
+    return it == m_indexByPath.constEnd() ? Track{} : m_allTracks[it.value()];
+}
+
+QList<Track> LibraryModel::tracksForAlbumPath(const QString &path) const {
+    const Track selected = trackForPath(path);
+    if (selected.path.isEmpty())
+        return {};
+    const QString group = albumGroupKey(selected);
+    QList<Track> result;
+    for (const Track &track : m_allTracks) {
+        if (albumGroupKey(track) == group)
+            result.append(track);
+    }
+    return result;
 }
 
 QList<Track> LibraryModel::filteredTracks() const {
@@ -508,6 +639,8 @@ QVariant QueueModel::data(const QModelIndex &index, int role) const {
         return formatDuration(t.durationMs);
     case CurrentRole:
         return index.row() == m_currentIndex;
+    case CoverArtUrlRole:
+        return t.coverArtPath.isEmpty() ? QUrl() : QUrl::fromLocalFile(t.coverArtPath);
     default:
         return {};
     }
@@ -523,6 +656,7 @@ QHash<int, QByteArray> QueueModel::roleNames() const {
         {DurationMsRole, "durationMs"},
         {DurationTextRole, "durationText"},
         {CurrentRole, "current"},
+        {CoverArtUrlRole, "coverArtUrl"},
     };
 }
 
@@ -550,6 +684,20 @@ void QueueModel::appendTracks(const QList<Track> &tracks) {
     m_tracks.append(tracks);
     endInsertRows();
     emit countChanged();
+}
+
+void QueueModel::insertTracks(int row, const QList<Track> &tracks) {
+    if (tracks.isEmpty())
+        return;
+    const int insertionRow = std::clamp(row, 0, static_cast<int>(m_tracks.size()));
+    beginInsertRows(QModelIndex(), insertionRow, insertionRow + tracks.size() - 1);
+    for (int i = 0; i < tracks.size(); ++i)
+        m_tracks.insert(insertionRow + i, tracks[i]);
+    if (m_currentIndex >= insertionRow)
+        m_currentIndex += tracks.size();
+    endInsertRows();
+    emit countChanged();
+    emit currentIndexChanged();
 }
 
 void QueueModel::setCurrentIndex(int index) {

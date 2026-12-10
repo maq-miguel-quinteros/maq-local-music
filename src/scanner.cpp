@@ -2,7 +2,11 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QImageReader>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaObject>
@@ -39,6 +43,78 @@ QString tagValue(const QJsonObject &tags, std::initializer_list<const char *> ke
     return {};
 }
 
+int numericValue(const QJsonValue &value) {
+    bool ok = false;
+    const int number = value.toString().toInt(&ok);
+    if (ok)
+        return number;
+    return value.isDouble() ? value.toInt() : 0;
+}
+
+QString findFolderArtwork(const QString &folder) {
+    const QDir dir(folder);
+    const QStringList preferredNames{
+        QStringLiteral("cover"), QStringLiteral("folder"), QStringLiteral("front"),
+        QStringLiteral("album"), QStringLiteral("albumart"), QStringLiteral("artwork")
+    };
+    const QFileInfoList files = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase);
+    const QList<QByteArray> formats = QImageReader::supportedImageFormats();
+    for (const QString &name : preferredNames) {
+        for (const QFileInfo &file : files) {
+            if (file.completeBaseName().compare(name, Qt::CaseInsensitive) != 0)
+                continue;
+            const QByteArray suffix = file.suffix().toLatin1().toLower();
+            if (formats.contains(suffix))
+                return file.absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+QString extractEmbeddedArtwork(const Track &track, const QString &ffmpegPath,
+                               const QString &artworkDirectory,
+                               const std::atomic_bool *cancelled) {
+    if (ffmpegPath.isEmpty() || artworkDirectory.isEmpty())
+        return {};
+    const QString groupArtist = track.albumArtist.trimmed().isEmpty() ? track.artist : track.albumArtist;
+    const QString identity = groupArtist.trimmed().isEmpty() || track.album.trimmed().isEmpty()
+        ? track.folder.toCaseFolded()
+        : groupArtist.toCaseFolded() + QLatin1Char('\n') + track.album.toCaseFolded();
+    const QByteArray hash = QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex();
+    QDir().mkpath(artworkDirectory);
+    const QString outputPath = QDir(artworkDirectory).filePath(QString::fromLatin1(hash) + QStringLiteral(".jpg"));
+    if (QFileInfo::exists(outputPath) && QFileInfo(outputPath).size() > 0)
+        return outputPath;
+
+    QProcess proc;
+    proc.start(ffmpegPath, {
+        QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-nostdin"), QStringLiteral("-y"), QStringLiteral("-i"), track.path,
+        QStringLiteral("-map"), QStringLiteral("0:v:0"), QStringLiteral("-frames:v"), QStringLiteral("1"),
+        QStringLiteral("-vf"), QStringLiteral("scale=600:600:force_original_aspect_ratio=decrease"),
+        QStringLiteral("-q:v"), QStringLiteral("4"), outputPath
+    });
+    if (!proc.waitForStarted(1500))
+        return {};
+
+    QElapsedTimer timer;
+    timer.start();
+    while (proc.state() != QProcess::NotRunning) {
+        if ((cancelled && cancelled->load()) || timer.elapsed() > 8000) {
+            proc.kill();
+            proc.waitForFinished(300);
+            QFile::remove(outputPath);
+            return {};
+        }
+        proc.waitForFinished(80);
+    }
+    if (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0
+        && QFileInfo::exists(outputPath) && QFileInfo(outputPath).size() > 0)
+        return outputPath;
+    QFile::remove(outputPath);
+    return {};
+}
+
 int parseTrackNumber(const QString &raw) {
     if (raw.isEmpty())
         return 0;
@@ -48,7 +124,9 @@ int parseTrackNumber(const QString &raw) {
     return ok && n > 0 ? n : 0;
 }
 
-Track probeWithFfprobe(const Track &base, const QString &ffprobePath, const std::atomic_bool *cancelled) {
+Track probeWithFfprobe(const Track &base, const QString &ffprobePath, const QString &ffmpegPath,
+                       const QString &artworkDirectory, QSet<QString> *artworkAttempts,
+                       const std::atomic_bool *cancelled) {
     if (ffprobePath.isEmpty() || (cancelled && cancelled->load()))
         return base;
 
@@ -56,7 +134,7 @@ Track probeWithFfprobe(const Track &base, const QString &ffprobePath, const std:
     proc.start(ffprobePath, {
         QStringLiteral("-v"), QStringLiteral("quiet"),
         QStringLiteral("-print_format"), QStringLiteral("json"),
-        QStringLiteral("-show_format"),
+        QStringLiteral("-show_format"), QStringLiteral("-show_streams"),
         base.path
     });
 
@@ -75,7 +153,18 @@ Track probeWithFfprobe(const Track &base, const QString &ffprobePath, const std:
     if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0)
         return base;
 
-    return LibraryScanner::parseFfprobeOutput(base, proc.readAllStandardOutput());
+    Track result = LibraryScanner::parseFfprobeOutput(base, proc.readAllStandardOutput());
+    if (result.coverArtPath.isEmpty() && result.hasEmbeddedArtwork && artworkAttempts) {
+        const QString groupArtist = result.albumArtist.trimmed().isEmpty() ? result.artist : result.albumArtist;
+        const QString key = groupArtist.trimmed().isEmpty() || result.album.trimmed().isEmpty()
+            ? result.folder.toCaseFolded()
+            : groupArtist.toCaseFolded() + QLatin1Char('\n') + result.album.toCaseFolded();
+        if (!artworkAttempts->contains(key)) {
+            artworkAttempts->insert(key);
+            result.coverArtPath = extractEmbeddedArtwork(result, ffmpegPath, artworkDirectory, cancelled);
+        }
+    }
+    return result;
 }
 
 } // namespace
@@ -101,6 +190,7 @@ Track LibraryScanner::fallbackTrackFromPath(const QString &filePath, const QStri
     Track t;
     t.path = QDir::cleanPath(info.absoluteFilePath());
     t.folder = QDir::cleanPath(info.absolutePath());
+    t.coverArtPath = findFolderArtwork(t.folder);
     t.size = info.size();
     t.modifiedMs = info.lastModified().toMSecsSinceEpoch();
 
@@ -145,19 +235,52 @@ Track LibraryScanner::parseFfprobeOutput(const Track &base, const QByteArray &js
     const QJsonObject tags = format.value(QStringLiteral("tags")).toObject();
     if (const QString title = tagValue(tags, {"title"}); !title.isEmpty())
         result.title = title;
-    if (const QString artist = tagValue(tags, {"artist", "album_artist", "performer"}); !artist.isEmpty())
+    if (const QString albumArtist = tagValue(tags, {"album_artist", "albumartist"}); !albumArtist.isEmpty())
+        result.albumArtist = albumArtist;
+    if (const QString artist = tagValue(tags, {"artist", "performer"}); !artist.isEmpty())
         result.artist = artist;
+    if (result.artist.isEmpty())
+        result.artist = result.albumArtist;
     if (const QString album = tagValue(tags, {"album"}); !album.isEmpty())
         result.album = album;
+    result.lyrics = tagValue(tags, {"syncedlyrics", "synclyrics", "lyrics-eng-sylt", "lyrics", "unsyncedlyrics",
+                                    "unsynced_lyrics", "lyrics-eng", "lyrics-eng-uslt"});
     if (const int trackNum = parseTrackNumber(tagValue(tags, {"track", "tracknumber"})); trackNum > 0)
         result.trackNumber = trackNum;
+    const QString date = tagValue(tags, {"date", "year", "date_released", "originaldate"});
+    static const QRegularExpression yearRe(QStringLiteral("(?:^|\\D)(1[0-9]{3}|2[0-9]{3})(?:\\D|$)"));
+    const QRegularExpressionMatch yearMatch = yearRe.match(date);
+    if (yearMatch.hasMatch())
+        result.year = yearMatch.captured(1).toInt();
+
+    result.bitrateKbps = numericValue(format.value(QStringLiteral("bit_rate"))) / 1000;
+    const QJsonArray streams = doc.object().value(QStringLiteral("streams")).toArray();
+    for (const QJsonValue &streamValue : streams) {
+        const QJsonObject stream = streamValue.toObject();
+        const QJsonObject disposition = stream.value(QStringLiteral("disposition")).toObject();
+        if (disposition.value(QStringLiteral("attached_pic")).toInt() == 1)
+            result.hasEmbeddedArtwork = true;
+        if (stream.value(QStringLiteral("codec_type")).toString() == QStringLiteral("audio")) {
+            const QJsonObject streamTags = stream.value(QStringLiteral("tags")).toObject();
+            const QString streamLyrics = tagValue(streamTags, {"syncedlyrics", "synclyrics", "lyrics-eng-sylt", "lyrics",
+                                                               "unsyncedlyrics", "unsynced_lyrics", "lyrics-eng",
+                                                               "lyrics-eng-uslt"});
+            if (!streamLyrics.isEmpty())
+                result.lyrics = streamLyrics;
+            if (result.codecName.isEmpty())
+                result.codecName = stream.value(QStringLiteral("codec_name")).toString();
+            const int streamBitrateKbps = numericValue(stream.value(QStringLiteral("bit_rate"))) / 1000;
+            if (streamBitrateKbps > 0)
+                result.bitrateKbps = streamBitrateKbps;
+        }
+    }
 
     result.metadataLoaded = true;
     return result;
 }
 
 void LibraryScanner::startScan(const QStringList &roots, const QHash<QString, Track> &cachedByPath,
-                               const QString &ffprobeExecutable) {
+                               const QString &ffprobeExecutable, const QString &artworkDirectory) {
     cancel();
     const quint64 generation = ++m_generation;
     auto cancelled = std::make_shared<std::atomic_bool>(false);
@@ -166,9 +289,10 @@ void LibraryScanner::startScan(const QStringList &roots, const QHash<QString, Tr
     const QString ffprobe = ffprobeExecutable.isEmpty()
         ? QStandardPaths::findExecutable(QStringLiteral("ffprobe"))
         : ffprobeExecutable;
+    const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
 
     QPointer<LibraryScanner> guard(this);
-    Q_UNUSED(QtConcurrent::run([guard, generation, roots, cachedByPath, ffprobe, cancelled]() {
+    Q_UNUSED(QtConcurrent::run([guard, generation, roots, cachedByPath, ffprobe, ffmpeg, artworkDirectory, cancelled]() {
         QList<Track> discovered;
         QSet<QString> seenFiles;
         QSet<QString> seenDirs;
@@ -214,6 +338,11 @@ void LibraryScanner::startScan(const QStringList &roots, const QHash<QString, Tr
                     auto cachedIt = cachedByPath.constFind(cleanPath);
                     if (cachedIt != cachedByPath.constEnd() && cachedIt->size == size
                         && cachedIt->modifiedMs == mtime && cachedIt->metadataLoaded) {
+                        if (cachedIt->hasEmbeddedArtwork
+                            && (cachedIt->coverArtPath.isEmpty() || !QFileInfo::exists(cachedIt->coverArtPath))) {
+                            discovered.append(LibraryScanner::fallbackTrackFromPath(cleanPath, cleanRoot));
+                            continue;
+                        }
                         discovered.append(*cachedIt);
                     } else {
                         discovered.append(LibraryScanner::fallbackTrackFromPath(cleanPath, cleanRoot));
@@ -240,12 +369,14 @@ void LibraryScanner::startScan(const QStringList &roots, const QHash<QString, Tr
 
         const int total = toProbe.size();
         if (total > 0 && !ffprobe.isEmpty()) {
+            QSet<QString> artworkAttempts;
             QList<Track> batch;
             batch.reserve(12);
             for (int i = 0; i < total; ++i) {
                 if (cancelled->load())
                     return;
-                Track probed = probeWithFfprobe(toProbe[i], ffprobe, cancelled.get());
+                Track probed = probeWithFfprobe(toProbe[i], ffprobe, ffmpeg, artworkDirectory,
+                                                &artworkAttempts, cancelled.get());
                 if (cancelled->load())
                     return;
                 if (probed.metadataLoaded)

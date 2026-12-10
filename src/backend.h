@@ -5,6 +5,9 @@
 
 #include <QList>
 #include <QObject>
+#include <QUrl>
+#include <QStringList>
+#include <QVariantList>
 #include <QStringList>
 
 class AudioEngine;
@@ -21,6 +24,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString selectedFolder READ selectedFolder NOTIFY selectedFolderChanged)
     Q_PROPERTY(QString selectedFolderName READ selectedFolderName NOTIFY selectedFolderChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
+    Q_PROPERTY(QString libraryColumnOrder READ libraryColumnOrder WRITE setLibraryColumnOrder NOTIFY libraryColumnOrderChanged)
+    Q_PROPERTY(QString libraryColumnWidths READ libraryColumnWidths WRITE setLibraryColumnWidths NOTIFY libraryColumnWidthsChanged)
     Q_PROPERTY(int totalTrackCount READ totalTrackCount NOTIFY libraryChanged)
     Q_PROPERTY(int filteredTrackCount READ filteredTrackCount NOTIFY libraryChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueChanged)
@@ -30,6 +35,10 @@ class Backend : public QObject {
     Q_PROPERTY(QString currentArtist READ currentArtist NOTIFY currentTrackChanged)
     Q_PROPERTY(QString currentAlbum READ currentAlbum NOTIFY currentTrackChanged)
     Q_PROPERTY(QString currentPath READ currentPath NOTIFY currentTrackChanged)
+    Q_PROPERTY(QUrl currentCoverArtUrl READ currentCoverArtUrl NOTIFY currentTrackChanged)
+    Q_PROPERTY(QStringList currentLyricsLines READ currentLyricsLines NOTIFY lyricsChanged)
+    Q_PROPERTY(int currentLyricIndex READ currentLyricIndex NOTIFY lyricsChanged)
+    Q_PROPERTY(QVariantList visualizerLevels READ visualizerLevels NOTIFY visualizerLevelsChanged)
     Q_PROPERTY(bool hasCurrentTrack READ hasCurrentTrack NOTIFY currentTrackChanged)
 
     Q_PROPERTY(bool playing READ playing NOTIFY playbackChanged)
@@ -74,6 +83,10 @@ public:
     QString selectedFolderName() const;
     QString searchQuery() const { return m_searchQuery; }
     void setSearchQuery(const QString &query);
+    QString libraryColumnOrder() const { return m_libraryColumnOrder; }
+    void setLibraryColumnOrder(const QString &order);
+    QString libraryColumnWidths() const { return m_libraryColumnWidths; }
+    void setLibraryColumnWidths(const QString &widths);
 
     int totalTrackCount() const { return m_libraryModel.totalCount(); }
     int filteredTrackCount() const { return m_libraryModel.filteredCount(); }
@@ -84,6 +97,10 @@ public:
     QString currentArtist() const;
     QString currentAlbum() const;
     QString currentPath() const;
+    QUrl currentCoverArtUrl() const;
+    QStringList currentLyricsLines() const;
+    int currentLyricIndex() const;
+    QVariantList visualizerLevels() const { return m_visualizerLevels; }
     bool hasCurrentTrack() const;
 
     bool playing() const { return m_playing; }
@@ -116,7 +133,11 @@ public:
     Q_INVOKABLE void playLibraryRow(int row);
     Q_INVOKABLE void playAllFiltered();
     Q_INVOKABLE void enqueueLibraryRow(int row);
+    Q_INVOKABLE void enqueueTrackPath(const QString &path);
+    Q_INVOKABLE void enqueueTrackAtQueuePosition(const QString &path, int queuePosition);
     Q_INVOKABLE void enqueueAllFiltered();
+    Q_INVOKABLE void playAlbumFromLibraryPath(const QString &path);
+    Q_INVOKABLE void enqueueAlbumAtQueuePosition(const QString &path, int queuePosition);
     Q_INVOKABLE void playFolderRow(int row);
     Q_INVOKABLE void enqueueFolderRow(int row);
 
@@ -138,11 +159,15 @@ signals:
     void rootFoldersChanged();
     void selectedFolderChanged();
     void searchQueryChanged();
+    void libraryColumnOrderChanged();
+    void libraryColumnWidthsChanged();
     void libraryChanged();
     void queueChanged();
     void currentTrackChanged();
     void playbackChanged();
     void positionChanged();
+    void lyricsChanged();
+    void visualizerLevelsChanged();
     void durationChanged();
     void volumeChanged();
     void modeChanged();
@@ -175,6 +200,8 @@ private:
     QStringList m_rootFolders;
     QString m_selectedFolder;
     QString m_searchQuery;
+    QString m_libraryColumnOrder = QStringLiteral("trackNumber,artist,title,album,year");
+    QString m_libraryColumnWidths = QStringLiteral("{}");
 
     bool m_playing = false;
     bool m_audioLoadedForCurrent = false;
@@ -191,4 +218,6 @@ private:
     int m_scanDone = 0;
     int m_scanTotal = 0;
     QString m_statusError;
+    QVariantList m_visualizerLevels{0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                    0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 };

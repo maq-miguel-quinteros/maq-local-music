@@ -24,9 +24,177 @@ ApplicationWindow {
     readonly property color subtleHover: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.07)
     readonly property color mutedColor: theme.colors.muted || Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.6)
     readonly property bool typing: searchField.activeFocus
+    property string draggingColumnId: ""
+    property bool draggingLibraryTrack: false
+    property string draggingLibraryTrackPath: ""
+    property string draggingLibraryTrackTitle: ""
+    property bool draggingLibraryAlbum: false
+    property string draggingLibraryAlbumPath: ""
+    property bool draggingQueueRow: false
+    property int draggingQueueRowIndex: -1
+    property string draggingQueueRowTitle: ""
+    property real queueDragPressY: 0
+    property point queueDragPosition: Qt.point(0, 0)
+    property point libraryDragPosition: Qt.point(0, 0)
+    property int columnWidthRevision: 0
 
     // 0 = Folder tree, 1 = Library, 2 = Playback queue
     property int activePane: 1
+
+    ListModel { id: libraryColumns }
+
+    function savedColumnWidth(columnId) {
+        for (let i = 0; i < libraryColumns.count; ++i) {
+            const column = libraryColumns.get(i)
+            if (column.columnId === columnId)
+                return column.savedWidth
+        }
+        return 0
+    }
+
+    function queueInsertionIndexAt(dropPoint) {
+        const local = queueList.mapFromItem(queueDropArea, dropPoint.x, dropPoint.y)
+        const contentY = local.y + queueList.contentY
+        const row = queueList.indexAt(local.x, contentY)
+        if (row < 0) {
+            if (contentY <= 0)
+                return 0
+            const step = 48
+            const approximateRow = Math.floor(contentY / step)
+            return approximateRow >= queueList.count ? queueList.count : approximateRow + 1
+        }
+        const delegate = queueList.itemAtIndex(row)
+        if (!delegate)
+            return row
+        const rowTop = row * (delegate.height + queueList.spacing)
+        return contentY < rowTop + delegate.height / 2 ? row : row + 1
+    }
+
+    function queueReorderDestination(fromRow) {
+        const point = queueDropArea.mapFromItem(appContent, queueDragPosition.x, queueDragPosition.y)
+        const insertionRow = queueInsertionIndexAt(point)
+        const destination = insertionRow > fromRow ? insertionRow - 1 : insertionRow
+        return Math.max(0, Math.min(queueList.count - 1, destination))
+    }
+
+    function queueInsertionMarkerY() {
+        const point = queueDropArea.mapFromItem(appContent, queueDragPosition.x, queueDragPosition.y)
+        const insertionRow = queueInsertionIndexAt(point)
+        if (insertionRow >= queueList.count)
+            return Math.max(0, queueList.contentHeight - queueList.contentY - 2)
+        const row = queueList.itemAtIndex(insertionRow)
+        return row ? row.y - queueList.contentY : 0
+    }
+
+    function columnWidth(columnId) {
+        const revision = columnWidthRevision
+        const saved = savedColumnWidth(columnId)
+        if (saved > 0)
+            return saved
+
+        const baseWidth = Math.max(libraryFlick.width, 560)
+        let reservedWidth = 104 // Duration and row action
+        let flexWeightTotal = 0
+        const weights = {artist: 0.25, title: 0.40, album: 0.35}
+        for (let i = 0; i < libraryColumns.count; ++i) {
+            const column = libraryColumns.get(i)
+            if (column.savedWidth > 0)
+                reservedWidth += column.savedWidth
+            else if (column.columnId === "trackNumber")
+                reservedWidth += 72
+            else if (column.columnId === "year")
+                reservedWidth += 64
+            else
+                flexWeightTotal += weights[column.columnId] || 0
+        }
+
+        if (columnId === "trackNumber") return 72
+        if (columnId === "year") return 64
+        const weight = weights[columnId] || 0
+        const flexWidth = Math.max(0, baseWidth - reservedWidth)
+        if (columnId === "album")
+            return flexWidth - Math.floor(flexWidth * (flexWeightTotal - weight) / flexWeightTotal)
+        return Math.floor(flexWidth * weight / flexWeightTotal)
+    }
+
+    function libraryTableWidth() {
+        let width = 104
+        for (let i = 0; i < libraryColumns.count; ++i)
+            width += columnWidth(libraryColumns.get(i).columnId)
+        return Math.max(Math.max(libraryFlick.width, 560), width)
+    }
+
+    function setColumnWidth(columnId, width) {
+        for (let i = 0; i < libraryColumns.count; ++i) {
+            if (libraryColumns.get(i).columnId === columnId) {
+                libraryColumns.setProperty(i, "savedWidth", Math.max(56, Math.min(500, Math.round(width))))
+                columnWidthRevision += 1
+                return
+            }
+        }
+    }
+
+    function persistColumnWidths() {
+        const widths = {}
+        for (let i = 0; i < libraryColumns.count; ++i) {
+            const column = libraryColumns.get(i)
+            if (column.savedWidth > 0)
+                widths[column.columnId] = column.savedWidth
+        }
+        backend.libraryColumnWidths = JSON.stringify(widths)
+    }
+
+    function columnTitle(columnId) {
+        switch (columnId) {
+        case "trackNumber": return qsTr("Track")
+        case "artist": return qsTr("Artist")
+        case "title": return qsTr("Title")
+        case "album": return qsTr("Album")
+        case "year": return qsTr("Year")
+        }
+        return ""
+    }
+
+    function formatAlbumSize(bytes) {
+        if (bytes <= 0)
+            return "—"
+        if (bytes < 1024 * 1024)
+            return qsTr("%1 KB").arg(Math.max(1, Math.round(bytes / 1024)))
+        return qsTr("%1 MB").arg((bytes / (1024 * 1024)).toFixed(1))
+    }
+
+    function moveLibraryColumn(columnId, targetIndex) {
+        let sourceIndex = -1
+        for (let i = 0; i < libraryColumns.count; ++i) {
+            if (libraryColumns.get(i).columnId === columnId) {
+                sourceIndex = i
+                break
+            }
+        }
+        if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= libraryColumns.count || sourceIndex === targetIndex)
+            return
+        libraryColumns.move(sourceIndex, targetIndex, 1)
+        let order = []
+        for (let i = 0; i < libraryColumns.count; ++i)
+            order.push(libraryColumns.get(i).columnId)
+        backend.libraryColumnOrder = order.join(",")
+    }
+
+    Component.onCompleted: {
+        const allowed = ["trackNumber", "artist", "title", "album", "year"]
+        const saved = backend.libraryColumnOrder.split(",")
+        const order = saved.filter(columnId => allowed.indexOf(columnId) >= 0)
+        let savedWidths = {}
+        try { savedWidths = JSON.parse(backend.libraryColumnWidths) } catch (e) { savedWidths = {} }
+        for (const columnId of allowed) {
+            if (order.indexOf(columnId) < 0)
+                order.push(columnId)
+        }
+        for (const columnId of order) {
+            const savedWidth = Number(savedWidths[columnId])
+            libraryColumns.append({columnId: columnId, savedWidth: Number.isFinite(savedWidth) && savedWidth >= 56 && savedWidth <= 500 ? savedWidth : 0})
+        }
+    }
 
     function moveSelection(delta) {
         if (activePane === 0 && folderList.count > 0) {
@@ -102,6 +270,7 @@ ApplicationWindow {
     }
 
     Item {
+        id: appContent
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
@@ -142,21 +311,63 @@ ApplicationWindow {
             }
 
             // Main 3-pane workspace: Folder Tree | Library | Current Queue
-            RowLayout {
+            SplitView {
+                id: paneSplitView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 0
+                orientation: Qt.Horizontal
+                handle: Rectangle {
+                    implicitWidth: 8
+                    color: SplitHandle.hovered || SplitHandle.pressed ? win.subtleHover : "transparent"
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 1
+                        height: parent.height
+                        color: win.dividerColor
+                    }
+                }
 
                 // 1. Folder Tree Pane
                 Rectangle {
-                    Layout.preferredWidth: 268
-                    Layout.minimumWidth: 220
-                    Layout.fillHeight: true
+                    id: folderPane
+                    objectName: "folderPane"
+                    SplitView.preferredWidth: 276
+                    SplitView.minimumWidth: 180
+                    SplitView.fillHeight: true
                     color: win.panelTint
 
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 0
+
+                        // App identity above the folder tree
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.margins: 12
+                            spacing: 10
+
+                            Rectangle {
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 30
+                                radius: 7
+                                color: win.subtleHover
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: "▦"
+                                    font.pixelSize: 18
+                                    color: theme.accent
+                                }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: "maq-local-music"
+                                font.pixelSize: 15
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                        }
 
                         // Folder Tree Header
                         RowLayout {
@@ -390,16 +601,14 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.fillHeight: true
-                    color: win.dividerColor
-                }
-
                 // 2. Library Pane
                 Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    id: libraryPane
+                    objectName: "libraryPane"
+                    SplitView.preferredWidth: 552
+                    SplitView.minimumWidth: 300
+                    SplitView.fillWidth: true
+                    SplitView.fillHeight: true
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -450,32 +659,6 @@ ApplicationWindow {
                                     }
                                 }
 
-                                Button {
-                                    id: playAllButton
-                                    objectName: "playAllButton"
-                                    text: qsTr("Play All")
-                                    highlighted: true
-                                    Material.roundedScale: theme.radius
-                                    focusPolicy: Qt.NoFocus
-                                    enabled: backend.filteredTrackCount > 0
-                                    onClicked: backend.playAllFiltered()
-                                    contentItem: Label {
-                                        text: playAllButton.text
-                                        font: playAllButton.font
-                                        color: theme.accentForeground
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                }
-
-                                Button {
-                                    objectName: "enqueueAllButton"
-                                    text: qsTr("Enqueue")
-                                    Material.roundedScale: theme.radius
-                                    focusPolicy: Qt.NoFocus
-                                    enabled: backend.filteredTrackCount > 0
-                                    onClicked: backend.enqueueAllFiltered()
-                                }
                             }
 
                             TextField {
@@ -503,111 +686,459 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
-                            ListView {
-                                id: libraryList
-                                objectName: "libraryList"
+                            Flickable {
+                                id: libraryFlick
                                 anchors.fill: parent
-                                anchors.margins: 8
                                 clip: true
-                                spacing: 2
-                                model: backend.libraryModel
+                                contentWidth: Math.max(width, libraryTable.width)
+                                contentHeight: height
+                                flickableDirection: Flickable.HorizontalFlick
+                                boundsBehavior: Flickable.StopAtBounds
 
-                                delegate: Rectangle {
-                                    id: libDelegate
-                                    required property int index
-                                    required property string path
-                                    required property string title
-                                    required property string subtitle
-                                    required property string durationText
+                                Column {
+                                    id: libraryTable
+                                    width: win.libraryTableWidth()
+                                    height: libraryFlick.height
 
-                                    readonly property bool isPlayingTrack: backend.currentPath === path && backend.hasCurrentTrack
-                                    readonly property bool isCurrentRow: ListView.isCurrentItem && win.activePane === 1
+                                    Row {
+                                        id: libraryHeader
+                                        width: libraryTable.width
+                                        height: 38
 
-                                    width: ListView.view.width
-                                    height: 48
-                                    radius: Math.min(4, theme.radius)
-                                    color: isCurrentRow
-                                           ? theme.colors.selection
-                                           : (libHover.hovered ? win.subtleHover : "transparent")
+                                        Repeater {
+                                            id: headerRepeater
+                                            model: libraryColumns
 
-                                    HoverHandler { id: libHover }
+                                            delegate: Item {
+                                                id: headerCell
+                                                objectName: "libraryColumn_" + columnId
+                                                required property int index
+                                                required property string columnId
+                                                width: win.columnWidth(columnId)
+                                                height: libraryHeader.height
 
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            win.activePane = 1
-                                            libraryList.currentIndex = libDelegate.index
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    radius: Math.min(4, theme.radius)
+                                                    color: win.draggingColumnId === headerCell.columnId ? win.subtleHover : "transparent"
+
+                                                    Label {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 8
+                                                        anchors.rightMargin: 8
+                                                        text: win.columnTitle(headerCell.columnId)
+                                                        font.pixelSize: 12
+                                                        font.bold: true
+                                                        color: theme.foreground
+                                                        elide: Text.ElideRight
+                                                        verticalAlignment: Text.AlignVCenter
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    anchors.right: parent.right
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 1
+                                                    height: parent.height - 12
+                                                    color: resizeHandle.containsMouse || resizeHandle.pressed ? theme.accent : win.dividerColor
+                                                }
+
+                                                MouseArea {
+                                                    id: headerMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    acceptedButtons: Qt.LeftButton
+                                                    preventStealing: true
+                                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                                    property real pressX: 0
+                                                    property bool moved: false
+
+                                                    onPressed: function(mouse) {
+                                                        pressX = mouse.x
+                                                        moved = false
+                                                        win.draggingColumnId = headerCell.columnId
+                                                        win.activePane = 1
+                                                    }
+                                                    onPositionChanged: function(mouse) {
+                                                        if (pressed && Math.abs(mouse.x - pressX) > 8)
+                                                            moved = true
+                                                    }
+                                                    onReleased: function(mouse) {
+                                                        const columnId = win.draggingColumnId
+                                                        if (moved && columnId.length > 0) {
+                                                            const point = headerCell.mapToItem(libraryHeader, mouse.x, mouse.y)
+                                                            let targetIndex = point.x < 0 ? 0 : libraryColumns.count - 1
+                                                            for (let i = 0; i < headerRepeater.count; ++i) {
+                                                                const targetCell = headerRepeater.itemAt(i)
+                                                                if (point.x >= targetCell.x && point.x < targetCell.x + targetCell.width) {
+                                                                    targetIndex = i
+                                                                    break
+                                                                }
+                                                            }
+                                                            win.moveLibraryColumn(columnId, targetIndex)
+                                                        }
+                                                        win.draggingColumnId = ""
+                                                        moved = false
+                                                    }
+
+                                                    ToolTip.visible: containsMouse
+                                                    ToolTip.text: qsTr("Drag to reorder columns")
+                                                }
+
+                                                MouseArea {
+                                                    id: resizeHandle
+                                                    objectName: "resizeLibraryColumn_" + headerCell.columnId
+                                                    anchors.right: parent.right
+                                                    width: 10
+                                                    height: parent.height
+                                                    z: 2
+                                                    hoverEnabled: true
+                                                    acceptedButtons: Qt.LeftButton
+                                                    preventStealing: true
+                                                    cursorShape: Qt.SizeHorCursor
+                                                    property real pressX: 0
+                                                    property real initialWidth: headerCell.width
+
+                                                    onPressed: function(mouse) {
+                                                        const point = resizeHandle.mapToItem(libraryHeader, mouse.x, mouse.y)
+                                                        pressX = point.x
+                                                        initialWidth = headerCell.width
+                                                        win.draggingColumnId = ""
+                                                    }
+                                                    onPositionChanged: function(mouse) {
+                                                        if (pressed) {
+                                                            const point = resizeHandle.mapToItem(libraryHeader, mouse.x, mouse.y)
+                                                            win.setColumnWidth(headerCell.columnId, initialWidth + point.x - pressX)
+                                                        }
+                                                    }
+                                                    onReleased: win.persistColumnWidths()
+                                                }
+                                            }
                                         }
-                                        onDoubleClicked: {
-                                            win.activePane = 1
-                                            backend.playLibraryRow(libDelegate.index)
+
+                                        Label {
+                                            width: 44
+                                            height: libraryHeader.height
+                                            text: qsTr("Time")
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            color: theme.foreground
+                                            verticalAlignment: Text.AlignVCenter
                                         }
+                                        Item { width: 60; height: libraryHeader.height }
                                     }
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 12
-                                        anchors.rightMargin: 10
-                                        spacing: 10
+                                    ListView {
+                                        id: libraryList
+                                        objectName: "libraryList"
+                                        width: libraryTable.width
+                                        height: libraryTable.height - libraryHeader.height
+                                        clip: true
+                                        spacing: 2
+                                        model: backend.libraryModel
 
-                                        Label {
-                                            Layout.preferredWidth: 18
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: libDelegate.isPlayingTrack ? (backend.playing ? "▶" : "❚❚") : ""
-                                            color: theme.accent
-                                            font.pixelSize: 12
-                                        }
+                                        delegate: Rectangle {
+                                            id: libDelegate
+                                            objectName: "libraryTrack_" + index
+                                            required property int index
+                                            required property string path
+                                            required property string title
+                                            required property string artist
+                                            required property string album
+                                            required property int trackNumber
+                                            required property int year
+                                            required property string durationText
+                                            required property bool albumHeader
+                                            required property string albumArtist
+                                            required property string albumTitle
+                                            required property int albumYear
+                                            required property int albumTrackCount
+                                            required property string albumDurationText
+                                            required property int albumBitrateKbps
+                                            required property string albumFormats
+                                            required property double albumSizeBytes
+                                            required property url albumCoverUrl
 
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 2
+                                            readonly property bool isPlayingTrack: backend.currentPath === path && backend.hasCurrentTrack
+                                            readonly property bool isCurrentRow: ListView.isCurrentItem && win.activePane === 1
+                                            readonly property string dragTrackPath: path
 
-                                            Label {
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignLeft
-                                                text: libDelegate.title
-                                                elide: Text.ElideRight
-                                                font.pixelSize: 14
-                                                font.bold: libDelegate.isPlayingTrack
-                                                color: libDelegate.isPlayingTrack ? theme.accent : theme.foreground
-                                            }
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignLeft
-                                                visible: libDelegate.subtitle.length > 0
-                                                text: libDelegate.subtitle
-                                                elide: Text.ElideRight
-                                                font.pixelSize: 12
-                                                color: win.mutedColor
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            Layout.preferredWidth: 26
-                                            Layout.preferredHeight: 26
+                                            width: ListView.view.width
+                                            readonly property int albumHeaderHeight: 120
+                                            height: (albumHeader ? albumHeaderHeight : 0) + 42
                                             radius: Math.min(4, theme.radius)
-                                            visible: libHover.hovered
-                                            color: enqueueLibMouse.containsMouse ? win.subtleHover : "transparent"
+                                            color: isCurrentRow
+                                                   ? theme.colors.selection
+                                                   : (libHover.hovered ? win.subtleHover : "transparent")
 
-                                            Label {
-                                                anchors.centerIn: parent
-                                                text: "+"
-                                                font.pixelSize: 15
-                                                color: theme.foreground
+                                            HoverHandler { id: libHover }
+
+                                            Item {
+                                                id: albumHeaderRow
+                                                x: 0
+                                                y: 0
+                                                width: parent.width
+                                                height: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
+                                                visible: libDelegate.albumHeader
+
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    anchors.bottomMargin: 1
+                                                    color: win.panelTint
+                                                }
+
+                                                Row {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 12
+                                                    anchors.topMargin: 8
+                                                    anchors.bottomMargin: 8
+                                                    spacing: 12
+
+                                                    Item {
+                                                        width: 104
+                                                        height: parent.height
+
+                                                        Rectangle {
+                                                            anchors.centerIn: parent
+                                                            width: 88
+                                                            height: 88
+                                                            radius: Math.min(6, theme.radius)
+                                                            color: theme.colors.selection
+
+                                                            Image {
+                                                                id: albumCover
+                                                                anchors.fill: parent
+                                                                source: libDelegate.albumCoverUrl
+                                                                fillMode: Image.PreserveAspectCrop
+                                                                asynchronous: true
+                                                                cache: true
+                                                                visible: status === Image.Ready
+                                                            }
+
+                                                            Label {
+                                                                anchors.centerIn: parent
+                                                                text: "♫"
+                                                                font.pixelSize: 34
+                                                                color: theme.accent
+                                                                visible: albumCover.status !== Image.Ready
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Column {
+                                                        width: parent.width - 116
+                                                        height: parent.height
+                                                        spacing: 3
+
+                                                        Label {
+                                                            width: parent.width
+                                                            text: libDelegate.albumTitle || qsTr("Unknown album")
+                                                            font.pixelSize: 16
+                                                            font.bold: true
+                                                            color: theme.foreground
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Label {
+                                                            width: parent.width
+                                                            text: (libDelegate.albumArtist || qsTr("Unknown artist"))
+                                                                  + (libDelegate.albumYear > 0 ? " · " + libDelegate.albumYear : "")
+                                                            font.pixelSize: 12
+                                                            color: win.mutedColor
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Label {
+                                                            width: parent.width
+                                                            text: qsTr("Total duration %1").arg(libDelegate.albumDurationText)
+                                                                  + "  ·  "
+                                                                  + (libDelegate.albumBitrateKbps > 0
+                                                                     ? qsTr("Average bitrate %1 kb/s").arg(libDelegate.albumBitrateKbps)
+                                                                     : qsTr("Bitrate unavailable"))
+                                                            font.pixelSize: 11
+                                                            color: win.mutedColor
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Label {
+                                                            width: parent.width
+                                                            text: qsTr("%1 files · %2 · %3")
+                                                                  .arg(libDelegate.albumTrackCount)
+                                                                  .arg(libDelegate.albumFormats || qsTr("Format unavailable"))
+                                                                  .arg(win.formatAlbumSize(libDelegate.albumSizeBytes))
+                                                            font.pixelSize: 11
+                                                            color: win.mutedColor
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: albumHeaderMouse
+                                                    objectName: "albumHeaderMouse_" + libDelegate.index
+                                                    anchors.fill: parent
+                                                    z: 1
+                                                    acceptedButtons: Qt.LeftButton
+                                                    preventStealing: true
+                                                    property real pressX: 0
+                                                    property real pressY: 0
+
+                                                    onPressed: function(mouse) {
+                                                        pressX = mouse.x
+                                                        pressY = mouse.y
+                                                    }
+                                                    onPositionChanged: function(mouse) {
+                                                        if (pressed && !win.draggingLibraryAlbum
+                                                                && Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 10) {
+                                                            win.draggingLibraryAlbum = true
+                                                            win.draggingLibraryAlbumPath = libDelegate.path
+                                                            win.draggingLibraryTrackTitle = libDelegate.albumTitle
+                                                        }
+                                                        if (pressed && win.draggingLibraryAlbum) {
+                                                            const point = albumHeaderMouse.mapToItem(appContent, mouse.x, mouse.y)
+                                                            win.libraryDragPosition = Qt.point(point.x, point.y)
+                                                        }
+                                                    }
+                                                    onClicked: {
+                                                        win.activePane = 1
+                                                        libraryList.currentIndex = libDelegate.index
+                                                    }
+                                                    onDoubleClicked: {
+                                                        win.activePane = 1
+                                                        backend.playAlbumFromLibraryPath(libDelegate.path)
+                                                    }
+                                                    onReleased: function(mouse) {
+                                                        if (!win.draggingLibraryAlbum)
+                                                            return
+                                                        const point = albumHeaderMouse.mapToItem(queueDropArea, mouse.x, mouse.y)
+                                                        if (point.x >= 0 && point.y >= 0
+                                                                && point.x < queueDropArea.width && point.y < queueDropArea.height) {
+                                                            backend.enqueueAlbumAtQueuePosition(
+                                                                        win.draggingLibraryAlbumPath,
+                                                                        win.queueInsertionIndexAt(point))
+                                                        }
+                                                        win.draggingLibraryAlbum = false
+                                                        win.draggingLibraryAlbumPath = ""
+                                                        win.draggingLibraryTrackTitle = ""
+                                                    }
+                                                    onCanceled: {
+                                                        win.draggingLibraryAlbum = false
+                                                        win.draggingLibraryAlbumPath = ""
+                                                        win.draggingLibraryTrackTitle = ""
+                                                    }
+                                                }
                                             }
+
                                             MouseArea {
-                                                id: enqueueLibMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                onClicked: backend.enqueueLibraryRow(libDelegate.index)
-                                            }
-                                        }
+                                                id: libraryMouse
+                                                x: 0
+                                                y: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
+                                                width: parent.width
+                                                height: 42
+                                                acceptedButtons: Qt.LeftButton
+                                                preventStealing: true
+                                                property real pressX: 0
+                                                property real pressY: 0
 
-                                        Label {
-                                            text: libDelegate.durationText
-                                            font.pixelSize: 12
-                                            color: win.mutedColor
+                                                onPressed: function(mouse) {
+                                                    pressX = mouse.x
+                                                    pressY = mouse.y
+                                                }
+                                                onPositionChanged: function(mouse) {
+                                                    if (pressed && !win.draggingLibraryTrack
+                                                            && Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 10) {
+                                                        win.draggingLibraryTrack = true
+                                                        win.draggingLibraryTrackPath = libDelegate.dragTrackPath
+                                                        win.draggingLibraryTrackTitle = libDelegate.title
+                                                    }
+                                                    if (pressed && win.draggingLibraryTrack
+                                                            && win.draggingLibraryTrackPath === libDelegate.dragTrackPath) {
+                                                        const point = libraryMouse.mapToItem(appContent, mouse.x, mouse.y)
+                                                        win.libraryDragPosition = Qt.point(point.x, point.y)
+                                                    }
+                                                }
+                                                onClicked: {
+                                                    win.activePane = 1
+                                                    libraryList.currentIndex = libDelegate.index
+                                                }
+                                                onDoubleClicked: {
+                                                    win.activePane = 1
+                                                    backend.playLibraryRow(libDelegate.index)
+                                                }
+                                                onReleased: function(mouse) {
+                                                    if (win.draggingLibraryTrack
+                                                            && win.draggingLibraryTrackPath === libDelegate.dragTrackPath) {
+                                                        const point = libraryMouse.mapToItem(queueDropArea, mouse.x, mouse.y)
+                                                        if (point.x >= 0 && point.y >= 0
+                                                                && point.x < queueDropArea.width && point.y < queueDropArea.height) {
+                                                            backend.enqueueTrackAtQueuePosition(
+                                                                        libDelegate.dragTrackPath,
+                                                                        win.queueInsertionIndexAt(point))
+                                                        }
+                                                        win.draggingLibraryTrack = false
+                                                        win.draggingLibraryTrackPath = ""
+                                                        win.draggingLibraryTrackTitle = ""
+                                                    }
+                                                }
+                                                onCanceled: {
+                                                    win.draggingLibraryTrack = false
+                                                    win.draggingLibraryTrackPath = ""
+                                                    win.draggingLibraryTrackTitle = ""
+                                                }
+                                            }
+
+                                            Row {
+                                                id: libraryTrackRow
+                                                objectName: "libraryTrackRow_" + libDelegate.index
+                                                x: 0
+                                                y: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
+                                                width: parent.width
+                                                height: 42
+                                                Repeater {
+                                                    model: libraryColumns
+                                                    delegate: Label {
+                                                        required property string columnId
+                                                        width: win.columnWidth(columnId)
+                                                        height: libraryTrackRow.height
+                                                        leftPadding: 8
+                                                        rightPadding: 8
+                                                        verticalAlignment: Text.AlignVCenter
+                                                        elide: Text.ElideRight
+                                                        font.pixelSize: 13
+                                                        font.bold: columnId === "title" && libDelegate.isPlayingTrack
+                                                        color: columnId === "title" && libDelegate.isPlayingTrack ? theme.accent : theme.foreground
+                                                        text: {
+                                                            switch (columnId) {
+                                                            case "trackNumber": return libDelegate.trackNumber > 0 ? libDelegate.trackNumber.toString() : "—"
+                                                            case "artist": return libDelegate.artist || "—"
+                                                            case "title": return libDelegate.title
+                                                            case "album": return libDelegate.album || "—"
+                                                            case "year": return libDelegate.year > 0 ? libDelegate.year.toString() : "—"
+                                                            }
+                                                            return ""
+                                                        }
+                                                    }
+                                                }
+
+                                                Label {
+                                                    width: 44
+                                                    height: libraryTrackRow.height
+                                                    text: libDelegate.durationText
+                                                    font.pixelSize: 12
+                                                    color: win.mutedColor
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                                ToolButton {
+                                                    width: 60
+                                                    height: libraryTrackRow.height
+                                                    text: libHover.hovered ? "+  " + qsTr("Add") : (libDelegate.isPlayingTrack ? (backend.playing ? "▶" : "❚❚") : "")
+                                                    flat: true
+                                                    focusPolicy: Qt.NoFocus
+                                                    onClicked: backend.enqueueLibraryRow(libDelegate.index)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -633,17 +1164,13 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.fillHeight: true
-                    color: win.dividerColor
-                }
-
                 // 3. Current Playback Queue Pane
                 Rectangle {
-                    Layout.preferredWidth: 300
-                    Layout.minimumWidth: 240
-                    Layout.fillHeight: true
+                    id: queuePane
+                    objectName: "queuePane"
+                    SplitView.preferredWidth: 276
+                    SplitView.minimumWidth: 200
+                    SplitView.fillHeight: true
                     color: win.panelTint
 
                     ColumnLayout {
@@ -692,6 +1219,15 @@ ApplicationWindow {
                                 enabled: backend.queueCount > 0
                                 onClicked: backend.clearQueue()
                             }
+
+                            Button {
+                                objectName: "helpButton"
+                                text: "?"
+                                flat: true
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                                onClicked: help.opened ? help.close() : help.open()
+                            }
                         }
 
                         Rectangle {
@@ -707,8 +1243,13 @@ ApplicationWindow {
                             ListView {
                                 id: queueList
                                 objectName: "queueList"
-                                anchors.fill: parent
-                                anchors.margins: 8
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.topMargin: 8
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                height: Math.max(70, parent.height * 2 / 3 - 16)
                                 clip: true
                                 spacing: 2
                                 model: backend.queueModel
@@ -720,6 +1261,7 @@ ApplicationWindow {
                                     required property string subtitle
                                     required property string durationText
                                     required property bool current
+                                    required property url coverArtUrl
 
                                     readonly property bool isSelectedRow: ListView.isCurrentItem && win.activePane === 2
 
@@ -735,14 +1277,63 @@ ApplicationWindow {
                                     HoverHandler { id: queueHover }
 
                                     MouseArea {
+                                        id: queueRowMouse
+                                        objectName: "queueRowMouse_" + queueDelegate.index
                                         anchors.fill: parent
-                                        onClicked: {
+                                        preventStealing: true
+                                        property real pressX: 0
+                                        property real pressY: 0
+                                        property bool didDrag: false
+                                        onPressed: function(mouse) {
+                                            pressX = mouse.x
+                                            pressY = mouse.y
+                                            didDrag = false
                                             win.activePane = 2
-                                            queueList.currentIndex = queueDelegate.index
+                                        }
+                                        onPositionChanged: function(mouse) {
+                                            if (pressed && !didDrag
+                                                    && Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 10) {
+                                                didDrag = true
+                                                win.draggingQueueRow = true
+                                                win.draggingQueueRowIndex = queueDelegate.index
+                                                    win.draggingQueueRowTitle = queueDelegate.title
+                                            }
+                                            if (pressed && didDrag) {
+                                                const point = queueRowMouse.mapToItem(appContent, mouse.x, mouse.y)
+                                                win.queueDragPosition = Qt.point(point.x, point.y)
+                                            }
+                                        }
+                                        onClicked: {
+                                            if (!didDrag) {
+                                                win.activePane = 2
+                                                queueList.currentIndex = queueDelegate.index
+                                            }
+                                            didDrag = false
                                         }
                                         onDoubleClicked: {
                                             win.activePane = 2
                                             backend.playQueueRow(queueDelegate.index)
+                                        }
+                                        onReleased: function(mouse) {
+                                            if (win.draggingQueueRow
+                                                    && win.draggingQueueRowIndex === queueDelegate.index) {
+                                                const point = queueRowMouse.mapToItem(queueDropArea, mouse.x, mouse.y)
+                                                if (point.x >= 0 && point.y >= 0
+                                                        && point.x < queueDropArea.width && point.y < queueDropArea.height) {
+                                                    const destination = win.queueReorderDestination(queueDelegate.index)
+                                                    if (destination !== queueDelegate.index)
+                                                        backend.moveQueueRow(queueDelegate.index, destination)
+                                                }
+                                                win.draggingQueueRow = false
+                                                win.draggingQueueRowIndex = -1
+                                                win.draggingQueueRowTitle = ""
+                                            }
+                                        }
+                                        onCanceled: {
+                                            win.draggingQueueRow = false
+                                            win.draggingQueueRowIndex = -1
+                                            win.draggingQueueRowTitle = ""
+                                            didDrag = false
                                         }
                                     }
 
@@ -752,12 +1343,51 @@ ApplicationWindow {
                                         anchors.rightMargin: 8
                                         spacing: 6
 
-                                        Label {
-                                            Layout.preferredWidth: 16
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: queueDelegate.current ? (backend.playing ? "▶" : "❚❚") : (queueDelegate.index + 1).toString()
-                                            font.pixelSize: 11
-                                            color: queueDelegate.current ? theme.accent : win.mutedColor
+                                        Item {
+                                            Layout.preferredWidth: 34
+                                            Layout.preferredHeight: 34
+
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: Math.min(5, theme.radius)
+                                                color: theme.colors.selection
+                                            }
+
+                                            Image {
+                                                id: queueAlbumCover
+                                                objectName: "queueAlbumCover_" + queueDelegate.index
+                                                anchors.fill: parent
+                                                source: queueDelegate.coverArtUrl
+                                                fillMode: Image.PreserveAspectCrop
+                                                asynchronous: true
+                                                cache: true
+                                                visible: status === Image.Ready
+                                            }
+
+                                            Label {
+                                                anchors.centerIn: parent
+                                                text: "♫"
+                                                font.pixelSize: 16
+                                                color: win.mutedColor
+                                                visible: queueAlbumCover.status !== Image.Ready
+                                            }
+
+                                            Rectangle {
+                                                anchors.right: parent.right
+                                                anchors.bottom: parent.bottom
+                                                width: 17
+                                                height: 17
+                                                radius: 9
+                                                color: theme.accent
+                                                visible: queueDelegate.current
+
+                                                Label {
+                                                    anchors.centerIn: parent
+                                                    text: backend.playing ? "▶" : "❚❚"
+                                                    font.pixelSize: 8
+                                                    color: theme.accentForeground
+                                                }
+                                            }
                                         }
 
                                         ColumnLayout {
@@ -825,6 +1455,104 @@ ApplicationWindow {
                                 }
                             }
 
+                            Item {
+                                id: queueDropArea
+                                objectName: "queueDropArea"
+                                anchors.fill: queueList
+                                readonly property bool containsDraggedTrack: {
+                                    if (!win.draggingLibraryTrack && !win.draggingLibraryAlbum && !win.draggingQueueRow)
+                                        return false
+                                    const dragPosition = win.draggingQueueRow ? win.queueDragPosition : win.libraryDragPosition
+                                    const point = mapFromItem(appContent, dragPosition.x, dragPosition.y)
+                                    return point.x >= 0 && point.y >= 0 && point.x < width && point.y < height
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: queueDropArea.containsDraggedTrack
+                                             && !win.draggingQueueRow
+                                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                                    border.color: theme.accent
+                                    radius: Math.min(8, theme.radius)
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: win.draggingLibraryAlbum
+                                              ? qsTr("Drop album to insert its tracks")
+                                              : qsTr("Drop track to add to queue")
+                                        color: theme.foreground
+                                        font.bold: true
+                                    }
+                                }
+
+                                Rectangle {
+                                    x: 4
+                                    y: win.queueInsertionMarkerY()
+                                    width: Math.max(0, parent.width - 8)
+                                    height: 3
+                                    radius: 2
+                                    color: theme.accent
+                                    visible: win.draggingQueueRow && queueDropArea.containsDraggedTrack
+                                }
+                            }
+
+                            Rectangle {
+                                id: lyricsBox
+                                objectName: "lyricsBox"
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                anchors.bottomMargin: 8
+                                y: queueList.y + queueList.height + 8
+                                height: Math.max(84, parent.height / 3 - 8)
+                                radius: Math.min(6, theme.radius)
+                                color: theme.background
+                                border.color: win.dividerColor
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 4
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Lyrics")
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: win.mutedColor
+                                    }
+
+                                    ListView {
+                                        id: lyricsList
+                                        objectName: "lyricsList"
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        clip: true
+                                        spacing: 4
+                                        model: backend.currentLyricsLines
+                                        currentIndex: Math.max(0, backend.currentLyricIndex)
+                                        onCurrentIndexChanged: {
+                                            if (backend.currentLyricIndex >= 0)
+                                                positionViewAtIndex(currentIndex, ListView.Center)
+                                        }
+
+                                        delegate: Label {
+                                            required property int index
+                                            required property string modelData
+                                            width: lyricsList.width
+                                            text: modelData
+                                            wrapMode: Text.Wrap
+                                            horizontalAlignment: Text.AlignHCenter
+                                            color: index === backend.currentLyricIndex ? theme.accent : theme.foreground
+                                            font.pixelSize: 12
+                                            font.bold: index === backend.currentLyricIndex
+                                        }
+                                    }
+                                }
+                            }
+
                             Label {
                                 anchors.centerIn: parent
                                 width: parent.width - 32
@@ -848,9 +1576,11 @@ ApplicationWindow {
 
             // Bottom Player Bar
             Rectangle {
+                id: bottomPlayerBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: 86
+                Layout.preferredHeight: 168
                 color: theme.background
+                readonly property real sideGroupWidth: Math.max(220, Math.min(280, (width - 450) / 2))
 
                 RowLayout {
                     anchors.fill: parent
@@ -860,20 +1590,33 @@ ApplicationWindow {
 
                     // Current track info
                     RowLayout {
-                        Layout.preferredWidth: 260
+                        objectName: "nowPlayingInfo"
+                        Layout.preferredWidth: bottomPlayerBar.sideGroupWidth
                         spacing: 12
 
                         Rectangle {
-                            Layout.preferredWidth: 48
-                            Layout.preferredHeight: 48
+                            Layout.preferredWidth: 144
+                            Layout.preferredHeight: 144
                             radius: theme.radius
-                            color: backend.hasCurrentTrack ? theme.accent : theme.colors.selection
+                            color: theme.colors.selection
+
+                            Image {
+                                id: nowPlayingCover
+                                objectName: "nowPlayingCover"
+                                anchors.fill: parent
+                                source: backend.currentCoverArtUrl
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                cache: true
+                                visible: status === Image.Ready
+                            }
 
                             Label {
                                 anchors.centerIn: parent
                                 text: "♫"
-                                font.pixelSize: 22
-                                color: backend.hasCurrentTrack ? theme.accentForeground : win.mutedColor
+                                font.pixelSize: 30
+                                color: win.mutedColor
+                                visible: nowPlayingCover.status !== Image.Ready
                             }
                         }
 
@@ -915,6 +1658,7 @@ ApplicationWindow {
 
                     // Transport controls & seek bar
                     ColumnLayout {
+                        objectName: "transportControls"
                         Layout.fillWidth: true
                         spacing: 2
 
@@ -1027,48 +1771,201 @@ ApplicationWindow {
 
                     // Volume & shortcuts
                     RowLayout {
-                        Layout.preferredWidth: 200
-                        spacing: 6
+                        Layout.preferredWidth: bottomPlayerBar.sideGroupWidth
+                        Layout.minimumWidth: 220
+                        Layout.preferredHeight: 144
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.topMargin: 12
+                        Layout.bottomMargin: 12
+                        spacing: 10
 
-                        Button {
-                            objectName: "muteButton"
-                            text: backend.muted ? qsTr("Muted") : qsTr("Vol")
-                            flat: !backend.muted
-                            Material.roundedScale: theme.radius
-                            focusPolicy: Qt.NoFocus
-                            font.pixelSize: 12
-                            onClicked: backend.toggleMute()
-                        }
+                        Item { Layout.fillWidth: true }
 
-                        Slider {
-                            id: volumeSlider
-                            objectName: "volumeSlider"
-                            Layout.fillWidth: true
-                            from: 0
-                            to: 1
-                            value: backend.volume
-                            focusPolicy: Qt.NoFocus
-                            onMoved: backend.volume = value
+                        Item {
+                            id: volumeControlStack
+                            objectName: "volumeControlStack"
+                            Layout.preferredWidth: 42
+                            Layout.preferredHeight: 144
 
-                            Connections {
-                                target: backend
-                                function onVolumeChanged() {
-                                    if (!volumeSlider.pressed)
-                                        volumeSlider.value = backend.volume
+                            Label {
+                                id: volumeLabel
+                                objectName: "volumeLabel"
+                                anchors.top: parent.top
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width
+                                height: 16
+                                text: "VOL"
+                                horizontalAlignment: Text.AlignHCenter
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: win.mutedColor
+                            }
+
+                            Slider {
+                                id: volumeSlider
+                                objectName: "volumeSlider"
+                                anchors.top: volumeLabel.bottom
+                                anchors.bottom: muteButton.top
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 28
+                                orientation: Qt.Vertical
+                                from: 0
+                                to: 1
+                                value: backend.volume
+                                focusPolicy: Qt.NoFocus
+                                onMoved: backend.volume = value
+
+                                Connections {
+                                    target: backend
+                                    function onVolumeChanged() {
+                                        if (!volumeSlider.pressed)
+                                            volumeSlider.value = backend.volume
+                                    }
+                                }
+                            }
+
+                            Button {
+                                id: muteButton
+                                objectName: "muteButton"
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 34
+                                height: 24
+                                text: ""
+                                flat: true
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                                onClicked: backend.toggleMute()
+
+                                contentItem: Canvas {
+                                    id: muteGlyph
+                                    objectName: "muteGlyph"
+                                    anchors.fill: parent
+                                    onPaint: {
+                                        const ctx = getContext("2d")
+                                        ctx.reset()
+                                        ctx.save()
+                                        ctx.translate(width / 2, height / 2)
+                                        const scale = Math.min(width, height) / 24
+                                        ctx.scale(scale, scale)
+                                        ctx.fillStyle = theme.foreground
+                                        ctx.strokeStyle = theme.foreground
+                                        ctx.lineWidth = 2
+                                        ctx.lineCap = "round"
+                                        ctx.lineJoin = "round"
+
+                                        ctx.beginPath()
+                                        ctx.moveTo(-10, -3)
+                                        ctx.lineTo(-6, -3)
+                                        ctx.lineTo(-1, -7)
+                                        ctx.lineTo(-1, 7)
+                                        ctx.lineTo(-6, 3)
+                                        ctx.lineTo(-10, 3)
+                                        ctx.closePath()
+                                        ctx.fill()
+
+                                        if (backend.muted) {
+                                            ctx.beginPath()
+                                            ctx.moveTo(4, -4)
+                                            ctx.lineTo(10, 4)
+                                            ctx.moveTo(10, -4)
+                                            ctx.lineTo(4, 4)
+                                            ctx.stroke()
+                                        } else {
+                                            ctx.beginPath()
+                                            ctx.arc(-1, 0, 8, -0.85, 0.85)
+                                            ctx.stroke()
+                                            ctx.beginPath()
+                                            ctx.arc(-1, 0, 5, -0.7, 0.7)
+                                            ctx.stroke()
+                                        }
+                                        ctx.restore()
+                                    }
+
+                                    Connections {
+                                        target: backend
+                                        function onVolumeChanged() { muteGlyph.requestPaint() }
+                                    }
                                 }
                             }
                         }
 
-                        Button {
-                            objectName: "helpButton"
-                            text: "?"
-                            flat: true
-                            Material.roundedScale: theme.radius
-                            focusPolicy: Qt.NoFocus
-                            onClicked: help.opened ? help.close() : help.open()
+                        ColumnLayout {
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: 132
+                            Layout.preferredHeight: 144
+                            spacing: 2
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: "dB"
+                                font.pixelSize: 10
+                                color: win.mutedColor
+                                horizontalAlignment: Text.AlignRight
+                            }
+
+                            Item {
+                                id: spectrumView
+                                objectName: "spectrumView"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                Row {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 2
+                                    anchors.rightMargin: 2
+                                    anchors.bottomMargin: 0
+                                    spacing: 2
+
+                                    Repeater {
+                                        model: backend.visualizerLevels.length
+                                        delegate: Item {
+                                            required property int index
+                                            width: (spectrumView.width - 4 - 2 * (backend.visualizerLevels.length - 1))
+                                                   / Math.max(1, backend.visualizerLevels.length)
+                                            height: spectrumView.height
+
+                                            Rectangle {
+                                                objectName: "spectrumBar_" + index
+                                                anchors.bottom: parent.bottom
+                                                width: parent.width
+                                                height: Math.max(2, parent.height * backend.visualizerLevels[index])
+                                                radius: Math.min(3, theme.radius)
+                                                color: theme.accent
+                                                Behavior on height { NumberAnimation { duration: 90 } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
+
                     }
                 }
+            }
+        }
+
+        Rectangle {
+            id: libraryDragGhost
+            width: Math.min(300, appContent.width - 32)
+            height: 42
+            x: (win.draggingQueueRow ? win.queueDragPosition.x : win.libraryDragPosition.x) - width / 2
+            y: (win.draggingQueueRow ? win.queueDragPosition.y : win.libraryDragPosition.y) - height / 2
+            z: 1000
+            visible: win.draggingLibraryTrack || win.draggingLibraryAlbum || win.draggingQueueRow
+            radius: Math.min(6, theme.radius)
+            color: theme.colors.selection
+            border.color: theme.accent
+
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                text: win.draggingQueueRow ? win.draggingQueueRowTitle : win.draggingLibraryTrackTitle
+                color: theme.foreground
+                font.pixelSize: 13
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
             }
         }
     }

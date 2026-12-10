@@ -56,6 +56,7 @@ public:
 
     void triggerMediaEnded() { emit mediaEnded(); }
     void triggerPosition(qint64 posMs) { emit positionChanged(posMs); }
+    void triggerVisualizerLevels(const QVariantList &levels) { emit visualizerLevelsChanged(levels); }
 
     QStringList playedTracks;
     int stopCalls = 0;
@@ -100,7 +101,7 @@ QString fakeFfprobe(const QString &directory) {
         "file=\"${@: -1}\"\n"
         "base=\"$(basename \"$file\")\"\n"
         "if [[ \"$base\" == *\"Ocean\"* ]]; then\n"
-        "  printf '{\"format\":{\"duration\":\"215.5\",\"tags\":{\"title\":\"Ocean Waves\",\"artist\":\"Solaris\",\"album\":\"Deep Blue\",\"track\":\"1/2\"}}}'\n"
+        "  printf '{\"format\":{\"duration\":\"215.5\",\"tags\":{\"title\":\"Ocean Waves\",\"artist\":\"Solaris\",\"album\":\"Deep Blue\",\"track\":\"1/2\",\"lyrics\":\"[00:00.00]First line\\\\n[00:10.00]Second line\"}}}'\n"
         "else\n"
         "  printf '{\"format\":{\"duration\":\"182.0\",\"tags\":{\"title\":\"Night Drive\",\"artist\":\"Luna\",\"album\":\"Midnight\",\"track\":\"2\"}}}'\n"
         "fi\n";
@@ -269,14 +270,90 @@ private slots:
         QCOMPARE(fallback.artist, QString("Daft Punk"));
         QCOMPARE(fallback.album, QString("Discovery"));
 
-        const QByteArray json = R"({"format":{"duration":"320.25","tags":{"TITLE":"One More Time","ARTIST":"Daft Punk","ALBUM":"Discovery","TRACK":"1/14"}}})";
+        const QByteArray json = R"({"format":{"duration":"320.25","bit_rate":"192000","tags":{"TITLE":"One More Time","ARTIST":"Daft Punk","ALBUM_ARTIST":"Daft Punk","ALBUM":"Discovery","TRACK":"1/14","LYRICS":"[00:01.20]First line\n[00:02.40]Second line"}},"streams":[{"codec_type":"audio","codec_name":"mp3","bit_rate":"192000","disposition":{"attached_pic":0}},{"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}]})";
         const Track parsed = LibraryScanner::parseFfprobeOutput(fallback, json);
         QVERIFY(parsed.metadataLoaded);
         QCOMPARE(parsed.durationMs, qint64(320250));
         QCOMPARE(parsed.title, QString("One More Time"));
         QCOMPARE(parsed.artist, QString("Daft Punk"));
+        QCOMPARE(parsed.albumArtist, QString("Daft Punk"));
         QCOMPARE(parsed.album, QString("Discovery"));
         QCOMPARE(parsed.trackNumber, 1);
+        QCOMPARE(parsed.bitrateKbps, 192);
+        QCOMPARE(parsed.codecName, QString("mp3"));
+        QVERIFY(parsed.hasEmbeddedArtwork);
+        QCOMPARE(parsed.lyrics, QString("[00:01.20]First line\n[00:02.40]Second line"));
+
+        QTemporaryDir artworkDir;
+        const QString albumFolder = artworkDir.path() + "/Artist/Record";
+        QVERIFY(QDir().mkpath(albumFolder));
+        QVERIFY(write(albumFolder + "/cover.png", "fake image data"));
+        const Track withFolderCover = LibraryScanner::fallbackTrackFromPath(
+            albumFolder + "/01 - Track.mp3", artworkDir.path());
+        QCOMPARE(withFolderCover.coverArtPath, albumFolder + "/cover.png");
+    }
+
+    void libraryModelGroupsAndSummarizesAlbums() {
+        Track first;
+        first.path = "/music/Artist/Record/01.mp3";
+        first.folder = "/music/Artist/Record";
+        first.artist = "Artist";
+        first.albumArtist = "Artist";
+        first.album = "Record";
+        first.title = "First";
+        first.trackNumber = 1;
+        first.year = 2020;
+        first.durationMs = 60000;
+        first.bitrateKbps = 160;
+        first.codecName = "mp3";
+        first.size = 100;
+        first.coverArtPath = "/covers/record.jpg";
+
+        Track second = first;
+        second.path = "/music/Artist/Record/02.flac";
+        second.title = "Second";
+        second.trackNumber = 2;
+        second.durationMs = 120000;
+        second.bitrateKbps = 320;
+        second.codecName = "flac";
+        second.size = 200;
+        second.coverArtPath.clear();
+
+        Track other = first;
+        other.path = "/music/Other/Album/01.wav";
+        other.folder = "/music/Other/Album";
+        other.artist = "Other";
+        other.albumArtist = "Other";
+        other.album = "Album";
+        other.title = "Third";
+        other.coverArtPath.clear();
+
+        LibraryModel model;
+        model.setTracks({first, second, other});
+        QCOMPARE(model.rowCount(), 3);
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumTitleRole).toString(), QString("Record"));
+        QVERIFY(model.data(model.index(0), LibraryModel::AlbumHeaderRole).toBool());
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumArtistRole).toString(), QString("Artist"));
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumTrackCountRole).toInt(), 2);
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumDurationTextRole).toString(), QString("3:00"));
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumBitrateKbpsRole).toInt(), 267);
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumFormatsRole).toString(), QString("FLAC · MP3"));
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumSizeBytesRole).toLongLong(), qint64(300));
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumCoverUrlRole).toUrl().toLocalFile(),
+                 QString("/covers/record.jpg"));
+        QCOMPARE(model.tracksForAlbumPath(first.path).size(), 2);
+        QVERIFY(!model.data(model.index(1), LibraryModel::AlbumHeaderRole).toBool());
+        QVERIFY(model.data(model.index(2), LibraryModel::AlbumHeaderRole).toBool());
+
+        QueueModel queue;
+        queue.setQueue({first, other}, 1);
+        queue.insertTracks(1, {first, second});
+        QCOMPARE(queue.count(), 4);
+        QCOMPARE(queue.currentIndex(), 3);
+        QCOMPARE(queue.trackAt(1).path, first.path);
+        QCOMPARE(queue.trackAt(2).path, second.path);
+        QCOMPARE(queue.data(queue.index(0), QueueModel::CoverArtUrlRole).toUrl().toLocalFile(),
+                 QString("/covers/record.jpg"));
     }
 
     void folderTreeFiltersAndExpands() {
@@ -345,6 +422,9 @@ private slots:
             QCOMPARE(backend.currentQueueIndex(), 0);
             QVERIFY(backend.playing());
             QCOMPARE(audio->playedTracks.size(), 1);
+            QCOMPARE(backend.currentLyricsLines(), QStringList({"First line", "Second line"}));
+            audio->triggerPosition(12500);
+            QCOMPARE(backend.currentLyricIndex(), 1);
 
             // Previous after >3s restarts track instead of going back
             audio->triggerPosition(4500);
@@ -355,6 +435,7 @@ private slots:
             // Next advances, repeat one replays current on end
             backend.nextTrack();
             QCOMPARE(backend.currentQueueIndex(), 1);
+            QCOMPARE(backend.currentLyricsLines().first(), QString("sin letra en los metadatos"));
             backend.cycleRepeat(); // All
             backend.cycleRepeat(); // One
             QCOMPARE(backend.repeatMode(), int(Backend::RepeatOne));
@@ -632,6 +713,112 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(backend.playing());
         QCOMPARE(backend.queueCount(), 2);
+        QVERIFY(item(window->contentItem(), "queueAlbumCover_0"));
+        auto *nowPlayingCover = item(window->contentItem(), "nowPlayingCover");
+        QVERIFY(nowPlayingCover);
+        QCOMPARE(nowPlayingCover->width(), qreal(144));
+        QCOMPARE(nowPlayingCover->height(), qreal(144));
+        auto *volumeControl = item(window->contentItem(), "volumeSlider");
+        QVERIFY(volumeControl);
+        QCOMPARE(volumeControl->property("orientation").toInt(), int(Qt::Vertical));
+        auto *volumeLabel = item(window->contentItem(), "volumeLabel");
+        QVERIFY(volumeLabel);
+        QCOMPARE(volumeLabel->property("text").toString(), QString("VOL"));
+        QVERIFY(std::abs(volumeLabel->mapToScene(QPointF(0, 0)).y()
+                         - nowPlayingCover->mapToScene(QPointF(0, 0)).y()) <= 1.0);
+        const double volumeBeforeMute = backend.volume();
+        auto *muteButton = item(window->contentItem(), "muteButton");
+        QVERIFY(muteButton);
+        auto *muteGlyph = item(window->contentItem(), "muteGlyph");
+        QVERIFY(muteGlyph);
+        const qreal volumeCenterX = volumeControl->mapToScene(
+            QPointF(volumeControl->width() / 2, volumeControl->height() / 2)).x();
+        QVERIFY(std::abs(volumeLabel->mapToScene(QPointF(volumeLabel->width() / 2, 0)).x() - volumeCenterX) <= 1.0);
+        QVERIFY(std::abs(muteButton->mapToScene(QPointF(muteButton->width() / 2, muteButton->height() / 2)).x()
+                         - volumeCenterX) <= 1.0);
+        QVERIFY(std::abs(muteGlyph->mapToScene(QPointF(muteGlyph->width() / 2, muteGlyph->height() / 2)).x()
+                         - volumeCenterX) <= 1.0);
+        QPoint mutePoint = muteButton->mapToScene(QPointF(muteButton->width() / 2, muteButton->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, mutePoint);
+        QVERIFY(backend.muted());
+        QCOMPARE(backend.volume(), volumeBeforeMute);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, mutePoint);
+        QVERIFY(!backend.muted());
+        QCOMPARE(backend.volume(), volumeBeforeMute);
+        auto *spectrumBar = item(window->contentItem(), "spectrumBar_0");
+        QVERIFY(spectrumBar);
+        QVERIFY(spectrumBar->width() > 8.0);
+        audio->triggerVisualizerLevels(QVariantList{0.8, 0.1, 0.2, 0.3, 0.4, 0.5,
+                                                    0.6, 0.7, 0.8, 0.9, 0.5, 0.2});
+        QTRY_VERIFY(spectrumBar->height() > 30);
+        const qreal coverBottom = nowPlayingCover->mapToScene(
+            QPointF(0, nowPlayingCover->height())).y();
+        const qreal spectrumBottom = spectrumBar->mapToScene(
+            QPointF(0, spectrumBar->height())).y();
+        QVERIFY(std::abs(spectrumBottom - coverBottom) <= 1.0);
+
+        auto *folderPane = item(window->contentItem(), "folderPane");
+        auto *libraryPane = item(window->contentItem(), "libraryPane");
+        auto *queuePane = item(window->contentItem(), "queuePane");
+        QVERIFY(folderPane && libraryPane && queuePane);
+        const qreal totalPaneWidth = folderPane->width() + libraryPane->width() + queuePane->width();
+        QVERIFY(std::abs(folderPane->width() / totalPaneWidth - 0.25) < 0.01);
+        QVERIFY(std::abs(libraryPane->width() / totalPaneWidth - 0.50) < 0.01);
+        QVERIFY(std::abs(queuePane->width() / totalPaneWidth - 0.25) < 0.01);
+
+        auto *playPause = item(window->contentItem(), "playPauseButton");
+        QVERIFY(playPause);
+        const qreal playerCenterX = playPause->mapToScene(
+            QPointF(playPause->width() / 2, playPause->height() / 2)).x();
+        QVERIFY(std::abs(playerCenterX - window->width() / 2.0) <= 1.0);
+
+        // Drag a library header to reorder the table columns.
+        auto *trackNumberHeader = item(window->contentItem(), "libraryColumn_trackNumber");
+        auto *artistHeader = item(window->contentItem(), "libraryColumn_artist");
+        QVERIFY(trackNumberHeader);
+        QVERIFY(artistHeader);
+        const QPoint headerStart = trackNumberHeader->mapToScene(
+            QPointF(trackNumberHeader->width() / 2, trackNumberHeader->height() / 2)).toPoint();
+        const QPoint headerEnd = artistHeader->mapToScene(
+            QPointF(artistHeader->width() / 2, artistHeader->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, headerStart);
+        QTest::mouseMove(window, headerEnd, 50);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, headerEnd);
+        QTRY_COMPARE(backend.libraryColumnOrder(), QString("artist,trackNumber,title,album,year"));
+
+        // Drag the artist column handle to widen the column and persist it.
+        artistHeader = item(window->contentItem(), "libraryColumn_artist");
+        auto *artistResizeHandle = item(window->contentItem(), "resizeLibraryColumn_artist");
+        QVERIFY(artistResizeHandle);
+        const qreal artistWidthBefore = artistHeader->width();
+        const QPoint resizeStart = artistResizeHandle->mapToScene(
+            QPointF(artistResizeHandle->width() / 2, artistResizeHandle->height() / 2)).toPoint();
+        const QPoint resizeEnd = resizeStart + QPoint(40, 0);
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, resizeStart);
+        QTest::mouseMove(window, resizeEnd, 50);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, resizeEnd);
+        QTRY_VERIFY(artistHeader->width() >= artistWidthBefore + 35);
+        const int persistedArtistWidth = QJsonDocument::fromJson(backend.libraryColumnWidths().toUtf8())
+                                            .object().value("artist").toInt();
+        QVERIFY(persistedArtistWidth >= artistWidthBefore + 35);
+
+        // Drag the first library track into the playback queue.
+        auto *libraryTrack = item(window->contentItem(), "libraryTrackRow_0");
+        auto *queueList = item(window->contentItem(), "queueList");
+        auto *queueDropArea = item(window->contentItem(), "queueDropArea");
+        QVERIFY(libraryTrack);
+        QVERIFY(queueList);
+        QVERIFY(queueDropArea);
+        const QPoint trackStart = libraryTrack->mapToScene(
+            QPointF(libraryTrack->width() / 2, libraryTrack->height() / 2)).toPoint();
+        const QPoint queueEnd = queueList->mapToScene(QPointF(queueList->width() / 2, 52)).toPoint();
+        const QString insertedTrackPath = qobject_cast<LibraryModel *>(backend.libraryModel())->trackAt(0).path;
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, trackStart);
+        QTest::mouseMove(window, queueEnd, 100);
+        QVERIFY2(queueDropArea->property("containsDraggedTrack").toBool(), "The queue did not accept the library drag");
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, queueEnd);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(qobject_cast<QueueModel *>(backend.queueModel())->trackAt(1).path, insertedTrackPath);
 
         auto *title = item(window->contentItem(), "nowPlayingTitle");
         QVERIFY(title);
@@ -661,11 +848,58 @@ private slots:
 
         auto *help = window->findChild<QObject *>("help");
         QVERIFY(help);
+        auto *helpButton = item(window->contentItem(), "helpButton");
+        QVERIFY(helpButton);
+        auto *queueListForHelp = item(window->contentItem(), "queueList");
+        QVERIFY(queueListForHelp);
+        QVERIFY(helpButton->mapToScene(QPointF(0, 0)).y()
+                < queueListForHelp->mapToScene(QPointF(0, 0)).y());
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
         // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        // Double-clicking an album header replaces the queue. Dragging it to the
+        // top of the queue inserts its tracks there while keeping the current song.
+        auto *albumHeader = item(window->contentItem(), "albumHeaderMouse_0");
+        QVERIFY(albumHeader);
+        const QString firstAlbumTrack = qobject_cast<LibraryModel *>(backend.libraryModel())->trackAt(0).path;
+        QVERIFY(!firstAlbumTrack.isEmpty());
+        const QPoint albumPoint = albumHeader->mapToScene(
+            QPointF(albumHeader->width() / 2, albumHeader->height() / 2)).toPoint();
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, albumPoint);
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QCOMPARE(backend.currentPath(), firstAlbumTrack);
+
+        queueList = item(window->contentItem(), "queueList");
+        queueDropArea = item(window->contentItem(), "queueDropArea");
+        const QPoint albumDropPoint = queueList->mapToScene(QPointF(queueList->width() / 2, 5)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, albumPoint);
+        QTest::mouseMove(window, albumDropPoint, 100);
+        QVERIFY(queueDropArea->property("containsDraggedTrack").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, albumDropPoint);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(backend.currentQueueIndex(), 1);
+        QCOMPARE(backend.currentPath(), firstAlbumTrack);
+        QCOMPARE(qobject_cast<QueueModel *>(backend.queueModel())->trackAt(0).path, firstAlbumTrack);
+
+        // Queue rows can be dragged into a new order while the current track stays current.
+        const QString secondTrackPath = qobject_cast<LibraryModel *>(backend.libraryModel())->trackAt(1).path;
+        backend.playLibraryRow(0);
+        backend.enqueueTrackPath(secondTrackPath);
+        auto *queueRowToMove = item(window->contentItem(), "queueRowMouse_1");
+        QVERIFY(queueRowToMove);
+        const QPoint queueRowStart = queueRowToMove->mapToScene(
+            QPointF(queueRowToMove->width() / 2, queueRowToMove->height() / 2)).toPoint();
+        const QPoint queueTop = queueList->mapToScene(QPointF(queueList->width() / 2, 5)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, queueRowStart);
+        QTest::mouseMove(window, queueTop, 100);
+        QVERIFY(queueDropArea->property("containsDraggedTrack").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, queueTop);
+        QTRY_COMPARE(qobject_cast<QueueModel *>(backend.queueModel())->trackAt(0).path, secondTrackPath);
+        QCOMPARE(backend.currentQueueIndex(), 1);
+        QCOMPARE(backend.currentPath(), firstAlbumTrack);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -846,6 +846,24 @@ private slots:
         QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
                  theme.accentForeground());
 
+        // Transport controls show what they do as drawn icons, not words.
+        const QList<QPair<QString, QString>> transportIcons{
+            {"shuffleButton", "shuffle"}, {"prevButton", "prev"}, {"nextButton", "next"},
+            {"repeatButton", "repeat"}, {"clearQueueButton", "clear"}};
+        for (const auto &[buttonName, iconKind] : transportIcons) {
+            auto *transportButton = item(window->contentItem(), buttonName);
+            QVERIFY2(transportButton, qPrintable(buttonName));
+            auto *icon = transportButton->property("contentItem").value<QQuickItem *>();
+            QVERIFY2(icon, qPrintable(buttonName));
+            QCOMPARE(icon->property("kind").toString(), iconKind);
+        }
+        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("kind").toString(),
+                 QString("play"));
+
+        auto *queueTitle = item(window->contentItem(), "queueTitle");
+        QVERIFY(queueTitle);
+        QCOMPARE(queueTitle->property("text").toString(), QString("Playback"));
+
         auto *help = window->findChild<QObject *>("help");
         QVERIFY(help);
         auto *helpButton = item(window->contentItem(), "helpButton");

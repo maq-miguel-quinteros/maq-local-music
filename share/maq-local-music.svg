@@ -1,6 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
-  <path d="M27 41.5V19.5l19-4.5v20.5" fill="none" stroke="#111113" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="22" cy="43" r="6" fill="#111113"/>
-  <circle cx="41" cy="38" r="6" fill="#111113"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#232338"/>
+      <stop offset="1" stop-color="#0B0B12"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE45C"/>
+      <stop offset="1" stop-color="#FFB300"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFD60A" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FFD60A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <circle cx="64" cy="64" r="58" fill="url(#glow)"/>
+
+  <!-- Vinyl record -->
+  <circle cx="54" cy="72" r="38" fill="#14141E" stroke="#3A3A52" stroke-width="1.5"/>
+  <circle cx="54" cy="72" r="29" fill="none" stroke="#2C2C40" stroke-width="1.2"/>
+  <circle cx="54" cy="72" r="21" fill="none" stroke="#2C2C40" stroke-width="1.2"/>
+  <circle cx="54" cy="72" r="12" fill="url(#accent)"/>
+  <circle cx="54" cy="72" r="3" fill="#14141E"/>
+
+  <!-- Music note -->
+  <path d="M88 43v40" fill="none" stroke="url(#accent)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M88 43c0-7 8-10 15-7v11c-7-3-15 0-15 7z" fill="url(#accent)"/>
+  <ellipse cx="79" cy="84" rx="11" ry="8.5" transform="rotate(-18 79 84)" fill="url(#accent)"/>
 </svg>

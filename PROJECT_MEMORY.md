@@ -20,6 +20,10 @@ The active change is an expanded library table and drag interactions:
 - Tracks can be dragged within the queue to reorder them. The playing track stays selected as rows move. Library track and album drops insert at the pointer's position in the queue.
 - The bottom third of the playback queue pane shows lyrics from track metadata. LRC timestamps highlight and follow the current line during playback; plain lyrics remain readable without timed highlighting. Tracks without lyrics show `sin letra en los metadatos`.
 - The lower player bar places cover/info on the left, the transport group at the window's horizontal center, and volume/spectrum on the right. Side groups use equal widths to keep the transport centered. The current cover is 144×144; a vertical slider has `VOL` above and a mute toggle below, with all three centered on one axis. The 12-band FFT visualizer uses the same 12 px top/bottom margins as the cover. The mute icon is drawn with QML Canvas rather than an emoji font. Unmuting restores the unchanged slider level. `QAudioBufferOutput` supplies decoded samples; the Qt audio engine maps band levels to dB and eases the bar movement. The help button is in the queue header at the upper-right of the app.
+- Transport and queue actions use drawn icons from `src/MediaIcon.qml` (play, pause, previous, next, shuffle, repeat, repeat-one, clear) instead of words or emoji. Each has a tooltip with its translated name. Shuffle and repeat show their active state with the accent background; disabled previous/next are muted.
+- The queue header is titled `Playback` (`Reproducción` in Spanish); the clear action is the trash icon, still named `clearQueueButton` for tests and shortcuts.
+- The app icon in `share/maq-local-music.svg` is a dark rounded square with a vinyl record and an accent music note, installed as the `maq-local-music` launcher icon.
+- The app follows Omarchy live: colors and light/dark mode come from `~/.local/state/omarchy/current/theme/colors.toml`, corners from Hyprland's `decoration:rounding` (updated on `configreloaded`), and interface language from `~/.config/omarchy/language` with English as fallback.
 - The library table shows track number, artist, title, album, year and duration.
 - Tracks are grouped under one album header. The header shows cover art, album artist/title/year, total duration, duration-weighted average audio bitrate, file count, detected codecs and combined size.
 - Album groups keep the library's incoming album order; tracks inside each album are sorted by track number. Metadata refreshes preserve that album order.
@@ -54,13 +58,16 @@ The active change is an expanded library table and drag interactions:
 - `windowLoadsAndAnswersTheKeyboard` checks pane ratios, transport centering, enlarged cover, `VOL` top-edge alignment, vertical volume control, same-axis label/slider/mute glyph alignment, mute round-trip without volume loss, spectrum bar width and exact baseline alignment with the cover, and top-positioned help button.
 - A headless screenshot of a temporary two-track MP3 album with embedded cover art displayed the cover and album summary correctly.
 - `./bin/test` passed: 1 test target, 0 failures. It must run outside the restricted environment because two Hyprland integration tests create local sockets.
+- `windowLoadsAndAnswersTheKeyboard` now also checks that every transport and queue action's `contentItem` is a `MediaIcon` of the expected kind, that the play icon switches between play and pause, and that the queue title reads `Playback`.
+- The release build was installed with `cmake --install build --prefix ~/.local`; the icon cache and desktop database were refreshed, and the app was relaunched with `gtk-launch maq-local-music`.
+- The installed binary also started cleanly with `QT_QPA_PLATFORM=offscreen` for six seconds, with no QML warnings.
 - The app was closed before the latest build and relaunched afterward; it was left open for the user.
 - The published install flow was tested end to end: the `--uninstall` one-liner removed the binary, desktop entry and icon; the plain one-liner rebuilt from GitHub and installed under `~/.local`; `gtk-launch maq-local-music` started the installed app.
 - GitHub Actions `Test` is green on `main`, and the `v0.1.1` `Release` workflow built, tested and published `maq-local-music-v0.1.1-x86_64.tar.gz`.
 
 ## Files changed
 
-`src/Main.qml`, `src/main.cpp`, `src/audioengine.h`, `src/backend.cpp`, `src/backend.h`, `src/models.cpp`, `src/models.h`, `src/qtaudioengine.cpp`, `src/qtaudioengine.h`, `src/scanner.cpp`, `src/scanner.h`, `src/track.h`, `src/i18n/{en,es,da,ar}.json`, `share/maq-local-music.desktop`, `tests/maq-local-music_tests.cpp`, `CMakeLists.txt`, `README.md`, `install.sh`, `.github/workflows/test.yml`, `.github/workflows/release.yml` and `PROJECT_MEMORY.md`.
+`src/Main.qml`, `src/MediaIcon.qml`, `src/main.cpp`, `src/audioengine.h`, `src/backend.cpp`, `src/backend.h`, `src/models.cpp`, `src/models.h`, `src/qtaudioengine.cpp`, `src/qtaudioengine.h`, `src/scanner.cpp`, `src/scanner.h`, `src/track.h`, `src/resources.qrc`, `src/i18n/{en,es,da,ar}.json`, `share/maq-local-music.svg`, `share/maq-local-music.desktop`, `tests/maq-local-music_tests.cpp`, `CMakeLists.txt`, `README.md`, `install.sh`, `.github/workflows/test.yml`, `.github/workflows/release.yml` and `PROJECT_MEMORY.md`.
 
 The working tree was committed and pushed to `main` in the published repository. Continue from `main`; do not reset or overwrite the installed user state.
 

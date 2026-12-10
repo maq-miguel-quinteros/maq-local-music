@@ -1194,8 +1194,9 @@ ApplicationWindow {
                                 spacing: 1
 
                                 Label {
+                                    objectName: "queueTitle"
                                     Layout.fillWidth: true
-                                    text: qsTr("Playing Queue")
+                                    text: qsTr("Playback")
                                     font.pixelSize: 15
                                     font.bold: true
                                     elide: Text.ElideRight
@@ -1217,6 +1218,17 @@ ApplicationWindow {
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
                                 enabled: backend.queueCount > 0
+                                implicitWidth: 34
+                                implicitHeight: 32
+                                padding: 0
+                                ToolTip.text: text
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                contentItem: MediaIcon {
+                                    kind: "clear"
+                                    color: backend.queueCount > 0 ? theme.foreground : win.mutedColor
+                                    strokeWidth: 1.8
+                                }
                                 onClicked: backend.clearQueue()
                             }
 
@@ -1689,19 +1701,40 @@ ApplicationWindow {
                                         objectName: "shuffleButton"
                                         text: qsTr("Shuffle")
                                         flat: !backend.shuffle
+                                        highlighted: backend.shuffle
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
-                                        font.pixelSize: 12
+                                        implicitWidth: 34
+                                        implicitHeight: 32
+                                        padding: 0
+                                        ToolTip.text: text
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 500
+                                        contentItem: MediaIcon {
+                                            kind: "shuffle"
+                                            color: backend.shuffle ? theme.accentForeground : theme.foreground
+                                            strokeWidth: 1.9
+                                        }
                                         onClicked: backend.toggleShuffle()
                                     }
 
                                     Button {
                                         objectName: "prevButton"
-                                        text: "⏮"
+                                        text: qsTr("Previous")
                                         flat: true
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         enabled: backend.queueCount > 0
+                                        implicitWidth: 34
+                                        implicitHeight: 32
+                                        padding: 0
+                                        ToolTip.text: text
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 500
+                                        contentItem: MediaIcon {
+                                            kind: "prev"
+                                            color: backend.queueCount > 0 ? theme.foreground : win.mutedColor
+                                        }
                                         onClicked: backend.previousTrack()
                                     }
                                 }
@@ -1714,13 +1747,17 @@ ApplicationWindow {
                                 highlighted: true
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
+                                implicitWidth: 40
+                                implicitHeight: 32
+                                padding: 0
+                                ToolTip.text: text
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
                                 onClicked: backend.togglePlayPause()
-                                contentItem: Label {
-                                    text: playPauseButton.text
-                                    font: playPauseButton.font
+                                contentItem: MediaIcon {
+                                    kind: backend.playing ? "pause" : "play"
                                     color: theme.accentForeground
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
+                                    strokeWidth: 2
                                 }
                             }
 
@@ -1736,11 +1773,21 @@ ApplicationWindow {
 
                                     Button {
                                         objectName: "nextButton"
-                                        text: "⏭"
+                                        text: qsTr("Next")
                                         flat: true
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         enabled: backend.queueCount > 0
+                                        implicitWidth: 34
+                                        implicitHeight: 32
+                                        padding: 0
+                                        ToolTip.text: text
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 500
+                                        contentItem: MediaIcon {
+                                            kind: "next"
+                                            color: backend.queueCount > 0 ? theme.foreground : win.mutedColor
+                                        }
                                         onClicked: backend.nextTrack()
                                     }
 
@@ -1750,9 +1797,20 @@ ApplicationWindow {
                                               ? qsTr("Repeat 1")
                                               : (backend.repeatMode === 1 ? qsTr("Repeat All") : qsTr("Repeat"))
                                         flat: backend.repeatMode === 0
+                                        highlighted: backend.repeatMode > 0
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
-                                        font.pixelSize: 12
+                                        implicitWidth: 34
+                                        implicitHeight: 32
+                                        padding: 0
+                                        ToolTip.text: text
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 500
+                                        contentItem: MediaIcon {
+                                            kind: backend.repeatMode === 2 ? "repeatOne" : "repeat"
+                                            color: backend.repeatMode > 0 ? theme.accentForeground : theme.foreground
+                                            strokeWidth: 1.9
+                                        }
                                         onClicked: backend.cycleRepeat()
                                     }
                                 }

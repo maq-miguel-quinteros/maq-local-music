@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="MediaIcon.qml">MediaIcon.qml</file>
         <file alias="maq-local-music.svg">../share/maq-local-music.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/es.json">i18n/es.json</file>

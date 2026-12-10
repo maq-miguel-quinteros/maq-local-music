@@ -38,6 +38,7 @@ The active change is an expanded library table and drag interactions:
 - `install.sh` downloads the source tarball for `REF` (default `main`), builds it in a temporary directory and installs it under `PREFIX` (default `~/.local`). It refuses to overwrite a running app. `--uninstall` removes the binary, desktop entry, icon and license, leaving music, queue and app data untouched.
 - The documented install/update one-liner is `curl -fsSL https://raw.githubusercontent.com/maq-miguel-quinteros/maq-local-music/main/install.sh | bash`; running it again updates the installed copy.
 - `.github/workflows/release.yml` runs on tags matching `v*`, runs the test suite on Arch, builds a relocatable install tree and publishes `maq-local-music-<tag>-x86_64.tar.gz` as a GitHub release asset.
+- The first published release is `v0.1.1`; `v0.1.0` was removed because its tagged `install.sh` predated tag support in `REF`.
 - `.github/workflows/test.yml` installs its dependencies directly until the package recipe is published in `omacom/omarchy-pkgs`; then it should read `pkgbuilds/maq-local-music/PKGBUILD` again.
 - The README states that the app is built around local file metadata, never connects to the internet, and that its code was generated with AI assistance.
 - A future AUR package should keep its `PKGBUILD` in the AUR repository (not in this repository), build from the GitHub release tarball, and depend on `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `qt6-wayland` and `ffmpeg`.
@@ -54,10 +55,12 @@ The active change is an expanded library table and drag interactions:
 - A headless screenshot of a temporary two-track MP3 album with embedded cover art displayed the cover and album summary correctly.
 - `./bin/test` passed: 1 test target, 0 failures. It must run outside the restricted environment because two Hyprland integration tests create local sockets.
 - The app was closed before the latest build and relaunched afterward; it was left open for the user.
+- The published install flow was tested end to end: the `--uninstall` one-liner removed the binary, desktop entry and icon; the plain one-liner rebuilt from GitHub and installed under `~/.local`; `gtk-launch maq-local-music` started the installed app.
+- GitHub Actions `Test` is green on `main`, and the `v0.1.1` `Release` workflow built, tested and published `maq-local-music-v0.1.1-x86_64.tar.gz`.
 
 ## Files changed
 
-`src/Main.qml`, `src/audioengine.h`, `src/backend.cpp`, `src/backend.h`, `src/models.cpp`, `src/models.h`, `src/qtaudioengine.cpp`, `src/qtaudioengine.h`, `src/scanner.cpp`, `src/scanner.h`, `src/track.h`, `src/i18n/{en,es,da,ar}.json`, `share/maq-local-music.desktop`, `tests/maq-local-music_tests.cpp`, `CMakeLists.txt`, `README.md`, `install.sh`, `.github/workflows/test.yml`, `.github/workflows/release.yml` and `PROJECT_MEMORY.md`.
+`src/Main.qml`, `src/main.cpp`, `src/audioengine.h`, `src/backend.cpp`, `src/backend.h`, `src/models.cpp`, `src/models.h`, `src/qtaudioengine.cpp`, `src/qtaudioengine.h`, `src/scanner.cpp`, `src/scanner.h`, `src/track.h`, `src/i18n/{en,es,da,ar}.json`, `share/maq-local-music.desktop`, `tests/maq-local-music_tests.cpp`, `CMakeLists.txt`, `README.md`, `install.sh`, `.github/workflows/test.yml`, `.github/workflows/release.yml` and `PROJECT_MEMORY.md`.
 
 The working tree was committed and pushed to `main` in the published repository. Continue from `main`; do not reset or overwrite the installed user state.
 

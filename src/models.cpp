@@ -6,6 +6,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace {
@@ -347,6 +348,7 @@ QVariant LibraryModel::data(const QModelIndex &index, int role) const {
         return index.row() == 0
             || albumGroupKey(t) != albumGroupKey(m_allTracks[m_filtered[index.row() - 1]]);
     case AlbumArtistRole:
+    case AlbumVariousArtistsRole:
     case AlbumTitleRole:
     case AlbumYearRole:
     case AlbumTrackCountRole:
@@ -361,6 +363,7 @@ QVariant LibraryModel::data(const QModelIndex &index, int role) const {
         const AlbumSummary &summary = summaryIt.value();
         switch (role) {
         case AlbumArtistRole: return summary.artist;
+        case AlbumVariousArtistsRole: return summary.artists.size() > 1;
         case AlbumTitleRole: return summary.album;
         case AlbumYearRole: return summary.year;
         case AlbumTrackCountRole: return summary.trackCount;
@@ -403,6 +406,7 @@ QHash<int, QByteArray> LibraryModel::roleNames() const {
         {YearRole, "year"},
         {AlbumHeaderRole, "albumHeader"},
         {AlbumArtistRole, "albumArtist"},
+        {AlbumVariousArtistsRole, "albumVariousArtists"},
         {AlbumTitleRole, "albumTitle"},
         {AlbumYearRole, "albumYear"},
         {AlbumTrackCountRole, "albumTrackCount"},
@@ -416,7 +420,7 @@ QHash<int, QByteArray> LibraryModel::roleNames() const {
 
 void LibraryModel::setTracks(const QList<Track> &tracks) {
     m_allTracks = tracks;
-    sortTracksByAlbum(m_allTracks);
+    sortTracksForLibrary(m_allTracks);
     m_indexByPath.clear();
     m_indexByPath.reserve(m_allTracks.size());
     for (int i = 0; i < m_allTracks.size(); ++i)
@@ -443,7 +447,7 @@ void LibraryModel::updateTracks(const QList<Track> &updated) {
         return;
 
     // Metadata updates can change the album group or any visible group summary.
-    sortTracksByAlbum(m_allTracks);
+    sortTracksForLibrary(m_allTracks);
     m_indexByPath.clear();
     for (int i = 0; i < m_allTracks.size(); ++i)
         m_indexByPath.insert(m_allTracks[i].path, i);
@@ -452,33 +456,89 @@ void LibraryModel::updateTracks(const QList<Track> &updated) {
 }
 
 QString LibraryModel::albumGroupKey(const Track &track) {
-    const QString album = track.album.trimmed();
-    const QString artist = albumArtistName(track).trimmed();
-    if (album.isEmpty() || artist.isEmpty())
-        return cleanFolderPath(track.folder).toCaseFolded();
-    return artist.toCaseFolded() + QChar(0x1f) + album.toCaseFolded();
+    // An album is identified by its folder and title only. The track artist
+    // must not split it: compilations often have a different artist per track
+    // and still belong under one album header.
+    const QString folder = cleanFolderPath(track.folder).toCaseFolded();
+    const QString album = track.album.trimmed().toCaseFolded();
+    if (album.isEmpty())
+        return folder;
+    return folder + QChar(0x1f) + album;
 }
 
-void LibraryModel::sortTracksByAlbum(QList<Track> &tracks) {
-    QHash<QString, int> albumOrder;
+void LibraryModel::sortTracksForLibrary(QList<Track> &tracks) {
+    const auto nameCompare = [](const QString &a, const QString &b) {
+        if (a.isEmpty() != b.isEmpty())
+            return a.isEmpty() ? 1 : -1;
+        const int cmp = a.compare(b, Qt::CaseInsensitive);
+        return cmp != 0 ? cmp : a.compare(b, Qt::CaseSensitive);
+    };
+
+    // Album groups are the sort unit. A group's year and leading track number
+    // decide where the whole album goes, so two albums never interleave just
+    // because their individual track numbers alternate.
+    struct AlbumGroupOrder {
+        QString folder;
+        int year = 0;
+        int firstNumber = std::numeric_limits<int>::max();
+        QString firstName;
+    };
+    QHash<QString, AlbumGroupOrder> groups;
     for (const Track &track : tracks) {
         const QString key = albumGroupKey(track);
-        if (!albumOrder.contains(key))
-            albumOrder.insert(key, albumOrder.size());
+        AlbumGroupOrder &group = groups[key];
+        if (group.folder.isEmpty())
+            group.folder = cleanFolderPath(track.folder);
+        if (group.year <= 0 && track.year > 0)
+            group.year = track.year;
+        if (track.trackNumber > 0 && track.trackNumber < group.firstNumber)
+            group.firstNumber = track.trackNumber;
+        const QString fileName = QFileInfo(track.path).fileName();
+        if (group.firstName.isEmpty() || nameCompare(fileName, group.firstName) < 0)
+            group.firstName = fileName;
     }
-    std::sort(tracks.begin(), tracks.end(), [&albumOrder](const Track &a, const Track &b) {
+
+    std::sort(tracks.begin(), tracks.end(), [&groups, &nameCompare](const Track &a, const Track &b) {
         const QString keyA = albumGroupKey(a);
         const QString keyB = albumGroupKey(b);
-        const int orderA = albumOrder.value(keyA);
-        const int orderB = albumOrder.value(keyB);
-        if (orderA != orderB)
-            return orderA < orderB;
-        const int trackA = a.trackNumber > 0 ? a.trackNumber : 999999;
-        const int trackB = b.trackNumber > 0 ? b.trackNumber : 999999;
-        if (trackA != trackB)
-            return trackA < trackB;
-        const int titleCmp = a.title.compare(b.title, Qt::CaseInsensitive);
-        return titleCmp != 0 ? titleCmp < 0 : a.path < b.path;
+        if (keyA != keyB) {
+            const AlbumGroupOrder &groupA = groups.constFind(keyA).value();
+            const AlbumGroupOrder &groupB = groups.constFind(keyB).value();
+
+            // 1. Source folder path ascending: everything inside one folder
+            // stays together, so a compilation is not scattered.
+            const int folderCmp = nameCompare(groupA.folder, groupB.folder);
+            if (folderCmp != 0)
+                return folderCmp < 0;
+
+            // 2. Album year, oldest to newest; unknown years go last. A track
+            // missing its year stays with its album.
+            const int yearA = groupA.year > 0 ? groupA.year : std::numeric_limits<int>::max();
+            const int yearB = groupB.year > 0 ? groupB.year : std::numeric_limits<int>::max();
+            if (yearA != yearB)
+                return yearA < yearB;
+
+            // 3. Within a folder and year, the album with the lower leading
+            // track number comes first; albums without numbers use file names.
+            if (groupA.firstNumber != groupB.firstNumber)
+                return groupA.firstNumber < groupB.firstNumber;
+            const int nameCmp = nameCompare(groupA.firstName, groupB.firstName);
+            if (nameCmp != 0)
+                return nameCmp < 0;
+            return keyA < keyB;
+        }
+
+        // 4. Inside one album: track number ascending, missing numbers last.
+        const int numberA = a.trackNumber > 0 ? a.trackNumber : std::numeric_limits<int>::max();
+        const int numberB = b.trackNumber > 0 ? b.trackNumber : std::numeric_limits<int>::max();
+        if (numberA != numberB)
+            return numberA < numberB;
+
+        // 5. Without a track number, the file name is the order.
+        const QString nameA = QFileInfo(a.path).fileName();
+        const QString nameB = QFileInfo(b.path).fileName();
+        const int fileNameCmp = nameCompare(nameA, nameB);
+        return fileNameCmp != 0 ? fileNameCmp < 0 : a.path < b.path;
     });
 }
 
@@ -490,6 +550,9 @@ void LibraryModel::rebuildAlbumSummaries() {
             summary.artist = albumArtistName(track);
             summary.album = track.album.isEmpty() ? QFileInfo(track.folder).fileName() : track.album;
         }
+        const QString artist = albumArtistName(track).trimmed();
+        if (!artist.isEmpty())
+            summary.artists.insert(artist.toCaseFolded());
         if (summary.year == 0 && track.year > 0)
             summary.year = track.year;
         if (summary.coverArtPath.isEmpty() && !track.coverArtPath.isEmpty())

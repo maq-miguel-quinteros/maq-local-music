@@ -1,17 +1,18 @@
 import QtQuick
 
-// Small vector icons drawn with Canvas so they look the same on every system,
-// without depending on an emoji or symbol font being installed.
+// Vector icons drawn with Canvas so they look the same on every system,
+// without depending on an emoji or symbol font being installed. Shapes live on
+// a 32-unit grid and are scaled to the control, so they stay crisp and large.
 Item {
     id: icon
 
     // play, pause, prev, next, shuffle, repeat, repeatOne, clear
     property string kind: "play"
     property color color: "#ffffff"
-    property real strokeWidth: 2
+    property real strokeWidth: 2.4
 
-    implicitWidth: 20
-    implicitHeight: 20
+    implicitWidth: 24
+    implicitHeight: 24
 
     Canvas {
         id: canvas
@@ -27,14 +28,14 @@ Item {
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
 
-        function arrowHead(ctx, x, y, angle) {
+        function arrowHead(ctx, x, y, angle, length) {
             ctx.save()
             ctx.translate(x, y)
             ctx.rotate(angle)
             ctx.beginPath()
             ctx.moveTo(0, 0)
-            ctx.lineTo(-4.5, -3)
-            ctx.lineTo(-4.5, 3)
+            ctx.lineTo(-length, -length * 0.62)
+            ctx.lineTo(-length, length * 0.62)
             ctx.closePath()
             ctx.fill()
             ctx.restore()
@@ -50,7 +51,7 @@ Item {
 
             ctx.save()
             ctx.translate(width / 2, height / 2)
-            ctx.scale(size / 24, size / 24)
+            ctx.scale(size / 32, size / 32)
             ctx.strokeStyle = iconColor
             ctx.fillStyle = iconColor
             ctx.lineWidth = iconStrokeWidth
@@ -59,51 +60,51 @@ Item {
 
             if (iconKind === "play") {
                 ctx.beginPath()
-                ctx.moveTo(-5, -8)
-                ctx.lineTo(8, 0)
-                ctx.lineTo(-5, 8)
+                ctx.moveTo(-9, -12)
+                ctx.lineTo(13, 0)
+                ctx.lineTo(-9, 12)
                 ctx.closePath()
                 ctx.fill()
             } else if (iconKind === "pause") {
-                ctx.fillRect(-7, -8, 4.5, 16)
-                ctx.fillRect(2.5, -8, 4.5, 16)
+                ctx.fillRect(-11, -12, 6, 24)
+                ctx.fillRect(5, -12, 6, 24)
             } else if (iconKind === "prev") {
                 ctx.beginPath()
-                ctx.moveTo(7, -8)
-                ctx.lineTo(-5, 0)
-                ctx.lineTo(7, 8)
+                ctx.moveTo(10, -12)
+                ctx.lineTo(-8, 0)
+                ctx.lineTo(10, 12)
                 ctx.closePath()
                 ctx.fill()
-                ctx.fillRect(-8, -8, 2.5, 16)
+                ctx.fillRect(-12, -12, 3.5, 24)
             } else if (iconKind === "next") {
                 ctx.beginPath()
-                ctx.moveTo(-7, -8)
-                ctx.lineTo(5, 0)
-                ctx.lineTo(-7, 8)
+                ctx.moveTo(-10, -12)
+                ctx.lineTo(8, 0)
+                ctx.lineTo(-10, 12)
                 ctx.closePath()
                 ctx.fill()
-                ctx.fillRect(5.5, -8, 2.5, 16)
+                ctx.fillRect(8.5, -12, 3.5, 24)
             } else if (iconKind === "shuffle") {
                 ctx.beginPath()
-                ctx.moveTo(-9, -5)
-                ctx.bezierCurveTo(-2, -5, 2, 5, 9, 5)
+                ctx.moveTo(-13, -7)
+                ctx.bezierCurveTo(-3, -7, 3, 7, 13, 7)
                 ctx.stroke()
-                arrowHead(ctx, 9, 5, Math.atan2(10, 7))
+                arrowHead(ctx, 13, 7, Math.atan2(14, 10), 5)
 
                 ctx.beginPath()
-                ctx.moveTo(-9, 5)
-                ctx.bezierCurveTo(-2, 5, 2, -5, 9, -5)
+                ctx.moveTo(-13, 7)
+                ctx.bezierCurveTo(-3, 7, 3, -7, 13, -7)
                 ctx.stroke()
-                arrowHead(ctx, 9, -5, Math.atan2(-10, 7))
+                arrowHead(ctx, 13, -7, Math.atan2(-14, 10), 5)
             } else if (iconKind === "repeat" || iconKind === "repeatOne") {
-                const radius = 8
+                const radius = 10
                 ctx.beginPath()
                 ctx.arc(0, 0, radius, Math.PI * 0.1, Math.PI * 0.9)
                 ctx.stroke()
                 arrowHead(ctx,
                           radius * Math.cos(Math.PI * 0.9),
                           radius * Math.sin(Math.PI * 0.9),
-                          Math.PI * 0.9 + Math.PI / 2)
+                          Math.PI * 0.9 + Math.PI / 2, 5)
 
                 ctx.beginPath()
                 ctx.arc(0, 0, radius, Math.PI * 1.1, Math.PI * 1.9)
@@ -111,43 +112,43 @@ Item {
                 arrowHead(ctx,
                           radius * Math.cos(Math.PI * 1.9),
                           radius * Math.sin(Math.PI * 1.9),
-                          Math.PI * 1.9 + Math.PI / 2)
+                          Math.PI * 1.9 + Math.PI / 2, 5)
 
                 if (iconKind === "repeatOne") {
-                    ctx.font = "bold 9px sans-serif"
+                    ctx.font = "bold 12px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
                     ctx.fillText("1", 0, 0.5)
                 }
             } else if (iconKind === "clear") {
                 ctx.beginPath()
-                ctx.moveTo(-8, -6)
-                ctx.lineTo(8, -6)
+                ctx.moveTo(-11, -8)
+                ctx.lineTo(11, -8)
                 ctx.stroke()
 
                 ctx.beginPath()
-                ctx.moveTo(-3, -6)
-                ctx.lineTo(-3, -8.5)
-                ctx.lineTo(3, -8.5)
-                ctx.lineTo(3, -6)
+                ctx.moveTo(-4, -8)
+                ctx.lineTo(-4, -11)
+                ctx.lineTo(4, -11)
+                ctx.lineTo(4, -8)
                 ctx.stroke()
 
                 ctx.beginPath()
-                ctx.moveTo(-6, -4.5)
-                ctx.lineTo(-5, 7.5)
-                ctx.quadraticCurveTo(-5, 9, -3, 9)
-                ctx.lineTo(3, 9)
-                ctx.quadraticCurveTo(5, 9, 5, 7.5)
-                ctx.lineTo(6, -4.5)
+                ctx.moveTo(-8.5, -5.5)
+                ctx.lineTo(-7, 10)
+                ctx.quadraticCurveTo(-7, 12, -4.5, 12)
+                ctx.lineTo(4.5, 12)
+                ctx.quadraticCurveTo(7, 12, 7, 10)
+                ctx.lineTo(8.5, -5.5)
                 ctx.stroke()
 
                 ctx.beginPath()
-                ctx.moveTo(-2, -1.5)
-                ctx.lineTo(-1.5, 6)
+                ctx.moveTo(-3, -2)
+                ctx.lineTo(-2.2, 8)
                 ctx.stroke()
                 ctx.beginPath()
-                ctx.moveTo(2, -1.5)
-                ctx.lineTo(1.5, 6)
+                ctx.moveTo(3, -2)
+                ctx.lineTo(2.2, 8)
                 ctx.stroke()
             }
 

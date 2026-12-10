@@ -346,18 +346,15 @@ ApplicationWindow {
                             Layout.margins: 12
                             spacing: 10
 
-                            Rectangle {
-                                Layout.preferredWidth: 30
-                                Layout.preferredHeight: 30
-                                radius: 7
-                                color: win.subtleHover
-
-                                Label {
-                                    anchors.centerIn: parent
-                                    text: "▦"
-                                    font.pixelSize: 18
-                                    color: theme.accent
-                                }
+                            Image {
+                                objectName: "appLogo"
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 40
+                                source: "qrc:/maq-local-music.svg"
+                                sourceSize.width: 80
+                                sourceSize.height: 80
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
                             }
 
                             Label {
@@ -838,6 +835,30 @@ ApplicationWindow {
                                         spacing: 2
                                         model: backend.libraryModel
 
+                                        // The default one-notch step feels slow in a
+                                        // long library, so scroll a fixed amount.
+                                        WheelHandler {
+                                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                            onWheel: function(event) {
+                                                const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
+                                                if (maxY <= 0) {
+                                                    event.accepted = false
+                                                    return
+                                                }
+                                                const step = event.pixelDelta.y !== 0
+                                                             ? event.pixelDelta.y * 1.8
+                                                             : event.angleDelta.y / 120 * 140
+                                                if (step === 0) {
+                                                    // Leave horizontal touchpad gestures to the
+                                                    // Flickable that scrolls the wide table.
+                                                    event.accepted = false
+                                                    return
+                                                }
+                                                libraryList.contentY = Math.max(0, Math.min(maxY, libraryList.contentY - step))
+                                                event.accepted = true
+                                            }
+                                        }
+
                                         delegate: Rectangle {
                                             id: libDelegate
                                             objectName: "libraryTrack_" + index
@@ -851,6 +872,7 @@ ApplicationWindow {
                                             required property string durationText
                                             required property bool albumHeader
                                             required property string albumArtist
+                                            required property bool albumVariousArtists
                                             required property string albumTitle
                                             required property int albumYear
                                             required property int albumTrackCount
@@ -943,7 +965,9 @@ ApplicationWindow {
 
                                                         Label {
                                                             width: parent.width
-                                                            text: (libDelegate.albumArtist || qsTr("Unknown artist"))
+                                                            text: (libDelegate.albumVariousArtists
+                                                                   ? qsTr("Various artists")
+                                                                   : (libDelegate.albumArtist || qsTr("Unknown artist")))
                                                                   + (libDelegate.albumYear > 0 ? " · " + libDelegate.albumYear : "")
                                                             font.pixelSize: 12
                                                             color: win.mutedColor
@@ -1144,6 +1168,51 @@ ApplicationWindow {
                                 }
                             }
 
+                            ScrollBar {
+                                id: libraryScrollBar
+                                objectName: "libraryScrollBar"
+                                orientation: Qt.Vertical
+                                anchors.top: libraryFlick.top
+                                anchors.topMargin: libraryHeader.height
+                                anchors.bottom: libraryFlick.bottom
+                                anchors.right: libraryFlick.right
+                                width: 10
+                                padding: 2
+                                z: 2
+                                // Always present, even when the tracks fit on screen.
+                                policy: ScrollBar.AlwaysOn
+                                size: Math.max(0.06, Math.min(1, libraryList.height
+                                                                 / Math.max(1, libraryList.contentHeight)))
+                                onPositionChanged: {
+                                    const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
+                                    libraryList.contentY = position * maxY
+                                }
+
+                                Connections {
+                                    target: libraryList
+                                    function syncScrollBar() {
+                                        const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
+                                        libraryScrollBar.position = maxY > 0 ? libraryList.contentY / maxY : 0
+                                    }
+                                    function onContentYChanged() { syncScrollBar() }
+                                    function onContentHeightChanged() { syncScrollBar() }
+                                    function onHeightChanged() { syncScrollBar() }
+                                }
+
+                                contentItem: Rectangle {
+                                    implicitWidth: 6
+                                    radius: width / 2
+                                    color: libraryScrollBar.pressed
+                                           ? theme.accent
+                                           : (libraryScrollBar.hovered
+                                              ? theme.accent
+                                              : Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                                        theme.foreground.b, 0.35))
+                                    opacity: libraryScrollBar.active ? 1 : 0
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+                                }
+                            }
+
                             Label {
                                 anchors.centerIn: parent
                                 width: parent.width - 48
@@ -1212,21 +1281,31 @@ ApplicationWindow {
                             }
 
                             Button {
+                                id: clearQueueButton
                                 objectName: "clearQueueButton"
+                                hoverEnabled: true
                                 text: qsTr("Clear")
                                 flat: true
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
                                 enabled: backend.queueCount > 0
-                                implicitWidth: 34
-                                implicitHeight: 32
+                                implicitWidth: 42
+                                implicitHeight: 38
                                 padding: 0
+                                horizontalPadding: 0
+                                leftPadding: 0
+                                rightPadding: 0
+                                verticalPadding: 0
+                                topInset: 0
+                                bottomInset: 0
                                 ToolTip.text: text
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
                                 contentItem: MediaIcon {
                                     kind: "clear"
-                                    color: backend.queueCount > 0 ? theme.foreground : win.mutedColor
+                                    color: backend.queueCount > 0
+                                           ? (clearQueueButton.hovered ? theme.accent : theme.foreground)
+                                           : win.mutedColor
                                     strokeWidth: 1.8
                                 }
                                 onClicked: backend.clearQueue()
@@ -1698,42 +1777,62 @@ ApplicationWindow {
                                     spacing: 8
 
                                     Button {
+                                        id: shuffleButton
                                         objectName: "shuffleButton"
+                                        hoverEnabled: true
                                         text: qsTr("Shuffle")
                                         flat: !backend.shuffle
                                         highlighted: backend.shuffle
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
-                                        implicitWidth: 34
-                                        implicitHeight: 32
+                                        implicitWidth: 46
+                                        implicitHeight: 42
                                         padding: 0
+                                        horizontalPadding: 0
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        verticalPadding: 0
+                                        topInset: 0
+                                        bottomInset: 0
                                         ToolTip.text: text
                                         ToolTip.visible: hovered
                                         ToolTip.delay: 500
                                         contentItem: MediaIcon {
                                             kind: "shuffle"
-                                            color: backend.shuffle ? theme.accentForeground : theme.foreground
+                                            color: backend.shuffle
+                                                   ? theme.accentForeground
+                                                   : (shuffleButton.hovered ? theme.accent : theme.foreground)
                                             strokeWidth: 1.9
                                         }
                                         onClicked: backend.toggleShuffle()
                                     }
 
                                     Button {
+                                        id: prevButton
                                         objectName: "prevButton"
+                                        hoverEnabled: true
                                         text: qsTr("Previous")
                                         flat: true
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         enabled: backend.queueCount > 0
-                                        implicitWidth: 34
-                                        implicitHeight: 32
+                                        implicitWidth: 46
+                                        implicitHeight: 42
                                         padding: 0
+                                        horizontalPadding: 0
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        verticalPadding: 0
+                                        topInset: 0
+                                        bottomInset: 0
                                         ToolTip.text: text
                                         ToolTip.visible: hovered
                                         ToolTip.delay: 500
                                         contentItem: MediaIcon {
                                             kind: "prev"
-                                            color: backend.queueCount > 0 ? theme.foreground : win.mutedColor
+                                            color: backend.queueCount > 0
+                                                   ? (prevButton.hovered ? theme.accent : theme.foreground)
+                                                   : win.mutedColor
                                         }
                                         onClicked: backend.previousTrack()
                                     }
@@ -1743,17 +1842,39 @@ ApplicationWindow {
                             Button {
                                 id: playPauseButton
                                 objectName: "playPauseButton"
+                                hoverEnabled: true
                                 text: backend.playing ? qsTr("Pause") : qsTr("Play")
                                 highlighted: true
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
-                                implicitWidth: 40
-                                implicitHeight: 32
+                                implicitWidth: 54
+                                implicitHeight: 44
                                 padding: 0
+                                horizontalPadding: 0
+                                leftPadding: 0
+                                rightPadding: 0
+                                verticalPadding: 0
+                                topInset: 0
+                                bottomInset: 0
                                 ToolTip.text: text
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
                                 onClicked: backend.togglePlayPause()
+
+                                background: Rectangle {
+                                    radius: Math.min(theme.radius, height / 2)
+                                    color: playPauseButton.pressed
+                                           ? Qt.darker(theme.accent, 1.15)
+                                           : (playPauseButton.hovered
+                                              ? Qt.lighter(theme.accent, 1.18)
+                                              : theme.accent)
+                                    Behavior on color { ColorAnimation { duration: 90 } }
+                                }
+                                scale: playPauseButton.hovered ? 1.04 : 1
+                                Behavior on scale {
+                                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                                }
+
                                 contentItem: MediaIcon {
                                     kind: backend.playing ? "pause" : "play"
                                     color: theme.accentForeground
@@ -1772,27 +1893,39 @@ ApplicationWindow {
                                     spacing: 8
 
                                     Button {
+                                        id: nextButton
                                         objectName: "nextButton"
+                                        hoverEnabled: true
                                         text: qsTr("Next")
                                         flat: true
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         enabled: backend.queueCount > 0
-                                        implicitWidth: 34
-                                        implicitHeight: 32
+                                        implicitWidth: 46
+                                        implicitHeight: 42
                                         padding: 0
+                                        horizontalPadding: 0
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        verticalPadding: 0
+                                        topInset: 0
+                                        bottomInset: 0
                                         ToolTip.text: text
                                         ToolTip.visible: hovered
                                         ToolTip.delay: 500
                                         contentItem: MediaIcon {
                                             kind: "next"
-                                            color: backend.queueCount > 0 ? theme.foreground : win.mutedColor
+                                            color: backend.queueCount > 0
+                                                   ? (nextButton.hovered ? theme.accent : theme.foreground)
+                                                   : win.mutedColor
                                         }
                                         onClicked: backend.nextTrack()
                                     }
 
                                     Button {
+                                        id: repeatButton
                                         objectName: "repeatButton"
+                                        hoverEnabled: true
                                         text: backend.repeatMode === 2
                                               ? qsTr("Repeat 1")
                                               : (backend.repeatMode === 1 ? qsTr("Repeat All") : qsTr("Repeat"))
@@ -1800,15 +1933,23 @@ ApplicationWindow {
                                         highlighted: backend.repeatMode > 0
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
-                                        implicitWidth: 34
-                                        implicitHeight: 32
+                                        implicitWidth: 46
+                                        implicitHeight: 42
                                         padding: 0
+                                        horizontalPadding: 0
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        verticalPadding: 0
+                                        topInset: 0
+                                        bottomInset: 0
                                         ToolTip.text: text
                                         ToolTip.visible: hovered
                                         ToolTip.delay: 500
                                         contentItem: MediaIcon {
                                             kind: backend.repeatMode === 2 ? "repeatOne" : "repeat"
-                                            color: backend.repeatMode > 0 ? theme.accentForeground : theme.foreground
+                                            color: backend.repeatMode > 0
+                                                   ? theme.accentForeground
+                                                   : (repeatButton.hovered ? theme.accent : theme.foreground)
                                             strokeWidth: 1.9
                                         }
                                         onClicked: backend.cycleRepeat()

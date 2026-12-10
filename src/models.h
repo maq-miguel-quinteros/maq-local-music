@@ -95,6 +95,7 @@ public:
         YearRole,
         AlbumHeaderRole,
         AlbumArtistRole,
+        AlbumVariousArtistsRole,
         AlbumTitleRole,
         AlbumYearRole,
         AlbumTrackCountRole,
@@ -131,7 +132,7 @@ private:
     void refilter();
     void rebuildAlbumSummaries();
     static QString albumGroupKey(const Track &track);
-    static void sortTracksByAlbum(QList<Track> &tracks);
+    static void sortTracksForLibrary(QList<Track> &tracks);
     static bool matchesFolder(const Track &track, const QString &folderPath);
     static bool matchesSearch(const Track &track, const QStringList &terms);
     static QString subtitleFor(const Track &track);
@@ -141,6 +142,7 @@ private:
         QString artist;
         QString album;
         QString coverArtPath;
+        QSet<QString> artists;
         QSet<QString> formats;
         int year = 0;
         int trackCount = 0;

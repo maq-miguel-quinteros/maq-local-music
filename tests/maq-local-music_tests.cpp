@@ -356,6 +356,116 @@ private slots:
                  QString("/covers/record.jpg"));
     }
 
+    void libraryKeepsCompilationUnderOneAlbumHeader() {
+        const auto makeTrack = [](const QString &folder, const QString &fileName,
+                                  const QString &artist, const QString &album,
+                                  int number) {
+            Track track;
+            track.folder = folder;
+            track.path = folder + "/" + fileName;
+            track.artist = artist;
+            track.album = album;
+            track.title = fileName;
+            track.trackNumber = number;
+            track.year = 2021;
+            return track;
+        };
+
+        const QString folder = "/music/Various/Compilation";
+        const Track first = makeTrack(folder, "01 - Alpha.mp3", "Alpha", "Shared Album", 1);
+        const Track second = makeTrack(folder, "02 - Beta.mp3", "Beta", "Shared Album", 2);
+        const Track third = makeTrack(folder, "03 - Gamma.mp3", "Gamma", "Shared Album", 3);
+        const Track otherOne = makeTrack(folder, "a-01.mp3", "Delta", "Other Album", 1);
+        const Track otherTwo = makeTrack(folder, "a-02.mp3", "Delta", "Other Album", 2);
+
+        LibraryModel model;
+        // Deliberately unsorted, and without albumArtist tags.
+        model.setTracks({third, otherTwo, first, otherOne, second});
+        QCOMPARE(model.rowCount(), 5);
+
+        // One header for the compilation's three artists, in track order.
+        QVERIFY(model.data(model.index(0), LibraryModel::AlbumHeaderRole).toBool());
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumTitleRole).toString(),
+                 QString("Shared Album"));
+        QCOMPARE(model.data(model.index(0), LibraryModel::AlbumTrackCountRole).toInt(), 3);
+        QVERIFY(model.data(model.index(0), LibraryModel::AlbumVariousArtistsRole).toBool());
+        QVERIFY(!model.data(model.index(3), LibraryModel::AlbumVariousArtistsRole).toBool());
+        QVERIFY(!model.data(model.index(1), LibraryModel::AlbumHeaderRole).toBool());
+        QVERIFY(!model.data(model.index(2), LibraryModel::AlbumHeaderRole).toBool());
+        QCOMPARE(model.data(model.index(1), LibraryModel::TitleRole).toString(),
+                 QString("02 - Beta.mp3"));
+        QCOMPARE(model.data(model.index(2), LibraryModel::TitleRole).toString(),
+                 QString("03 - Gamma.mp3"));
+
+        // The second album of the same folder does not interleave with it.
+        QVERIFY(model.data(model.index(3), LibraryModel::AlbumHeaderRole).toBool());
+        QCOMPARE(model.data(model.index(3), LibraryModel::AlbumTitleRole).toString(),
+                 QString("Other Album"));
+        QVERIFY(!model.data(model.index(4), LibraryModel::AlbumHeaderRole).toBool());
+        QCOMPARE(model.tracksForAlbumPath(second.path).size(), 3);
+    }
+
+    void librarySortsByFolderYearAndTrackNumber() {
+        const auto makeTrack = [](const QString &folder, const QString &fileName,
+                                  const QString &artist, const QString &album, int year,
+                                  int number, const QString &title) {
+            Track track;
+            track.folder = folder;
+            track.path = folder + "/" + fileName;
+            track.artist = artist;
+            track.albumArtist = artist;
+            track.album = album;
+            track.title = title;
+            track.trackNumber = number;
+            track.year = year;
+            track.durationMs = 1000;
+            return track;
+        };
+
+        const QString folderA = "/music/A Folder";
+        const QString folderB = "/music/B Folder";
+        const Track zedOne = makeTrack(folderA, "z-01.mp3", "Zed", "Later", 2020, 1, "Zed track one");
+        const Track aaronTwo = makeTrack(folderA, "a-02.mp3", "Aaron", "Earlier", 2020, 2, "Aaron track two");
+        const Track midOld = makeTrack(folderA, "m-01.mp3", "Mid", "Zzz", 2019, 1, "Old track");
+        const Track looseA = makeTrack(folderA, "a-loose.mp3", "Zed", "NoNumber", 2020, 0, "Loose A");
+        const Track looseB = makeTrack(folderA, "b-loose.mp3", "Aaron", "NoNumber", 2020, 0, "Loose B");
+        const Track alphaB = makeTrack(folderB, "alpha.mp3", "Alpha", "Hits", 1990, 1, "Other folder");
+
+        LibraryModel model;
+        model.setTracks({zedOne, alphaB, looseB, midOld, aaronTwo, looseA});
+        QCOMPARE(model.rowCount(), 6);
+
+        // Folder A stays together before folder B, even though folder B has
+        // the alphabetically first artist. Inside folder A, year wins over
+        // album title and artist: 2019 comes before every 2020 track.
+        QCOMPARE(model.data(model.index(0), LibraryModel::FolderRole).toString(), folderA);
+        QCOMPARE(model.data(model.index(0), LibraryModel::TitleRole).toString(), QString("Old track"));
+
+        // Track number wins over artist and album title, so Zed's track 1
+        // precedes Aaron's track 2.
+        QCOMPARE(model.data(model.index(1), LibraryModel::TitleRole).toString(), QString("Zed track one"));
+        QCOMPARE(model.data(model.index(2), LibraryModel::TitleRole).toString(), QString("Aaron track two"));
+
+        // Missing track numbers fall back to the file name, not the artist.
+        QCOMPARE(model.data(model.index(3), LibraryModel::TitleRole).toString(), QString("Loose A"));
+        QCOMPARE(model.data(model.index(4), LibraryModel::TitleRole).toString(), QString("Loose B"));
+        QCOMPARE(model.data(model.index(5), LibraryModel::FolderRole).toString(), folderB);
+        QCOMPARE(model.data(model.index(5), LibraryModel::TitleRole).toString(), QString("Other folder"));
+
+        // Opening each folder keeps the same order inside it.
+        model.setFilter(folderA, QString());
+        QCOMPARE(model.filteredCount(), 5);
+        QCOMPARE(model.data(model.index(0), LibraryModel::TitleRole).toString(), QString("Old track"));
+        QCOMPARE(model.data(model.index(1), LibraryModel::TitleRole).toString(), QString("Zed track one"));
+        QCOMPARE(model.data(model.index(2), LibraryModel::TitleRole).toString(), QString("Aaron track two"));
+        QCOMPARE(model.data(model.index(3), LibraryModel::TitleRole).toString(), QString("Loose A"));
+        QCOMPARE(model.data(model.index(4), LibraryModel::TitleRole).toString(), QString("Loose B"));
+
+        model.setFilter(folderB, QString());
+        QCOMPARE(model.filteredCount(), 1);
+        QCOMPARE(model.data(model.index(0), LibraryModel::TitleRole).toString(), QString("Other folder"));
+    }
+
     void folderTreeFiltersAndExpands() {
         QTemporaryDir dir;
         const QString musicRoot = dir.path() + "/Music";
@@ -804,9 +914,15 @@ private slots:
 
         // Drag the first library track into the playback queue.
         auto *libraryTrack = item(window->contentItem(), "libraryTrackRow_0");
+        auto *libraryScrollBar = item(window->contentItem(), "libraryScrollBar");
         auto *queueList = item(window->contentItem(), "queueList");
         auto *queueDropArea = item(window->contentItem(), "queueDropArea");
         QVERIFY(libraryTrack);
+        QVERIFY(libraryScrollBar);
+        QCOMPARE(libraryScrollBar->property("orientation").toInt(), int(Qt::Vertical));
+        QVERIFY(libraryScrollBar->width() >= 8);
+        // Only two tracks fit here, and the bar must still be visible.
+        QVERIFY(libraryScrollBar->property("visible").toBool());
         QVERIFY(queueList);
         QVERIFY(queueDropArea);
         const QPoint trackStart = libraryTrack->mapToScene(
@@ -856,9 +972,31 @@ private slots:
             auto *icon = transportButton->property("contentItem").value<QQuickItem *>();
             QVERIFY2(icon, qPrintable(buttonName));
             QCOMPARE(icon->property("kind").toString(), iconKind);
+            QVERIFY2(icon->width() >= 38 && icon->height() >= 36,
+                     qPrintable(buttonName + " icon is too small: "
+                                + QString::number(icon->width()) + "x" + QString::number(icon->height())
+                                + " in button " + QString::number(transportButton->width())
+                                + "x" + QString::number(transportButton->height())));
         }
         QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("kind").toString(),
                  QString("play"));
+        QVERIFY(button->property("contentItem").value<QQuickItem *>()->width() >= 50);
+
+        // Hovering an icon button lights its glyph with the accent colour.
+        auto *shuffle = item(window->contentItem(), "shuffleButton");
+        QVERIFY(shuffle);
+        const QPoint shufflePoint = shuffle->mapToScene(
+            QPointF(shuffle->width() / 2, shuffle->height() / 2)).toPoint();
+        QTest::mouseMove(window, shufflePoint, 100);
+        QTRY_VERIFY(shuffle->property("hovered").toBool());
+        QTRY_COMPARE(shuffle->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
+                     theme.accent());
+
+        auto *appLogo = item(window->contentItem(), "appLogo");
+        QVERIFY(appLogo);
+        QCOMPARE(appLogo->width(), qreal(40));
+        QCOMPARE(appLogo->height(), qreal(40));
+        QVERIFY(appLogo->property("source").toUrl().toString().endsWith("maq-local-music.svg"));
 
         auto *queueTitle = item(window->contentItem(), "queueTitle");
         QVERIFY(queueTitle);

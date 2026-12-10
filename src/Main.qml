@@ -1663,27 +1663,48 @@ ApplicationWindow {
                         spacing: 2
 
                         RowLayout {
+                            id: transportRow
                             Layout.alignment: Qt.AlignHCenter
                             spacing: 8
 
-                            Button {
-                                objectName: "shuffleButton"
-                                text: qsTr("Shuffle")
-                                flat: !backend.shuffle
-                                Material.roundedScale: theme.radius
-                                focusPolicy: Qt.NoFocus
-                                font.pixelSize: 12
-                                onClicked: backend.toggleShuffle()
-                            }
+                            // Equal side cells put the play button exactly on the
+                            // window's center line, whatever width the labels take.
+                            readonly property real sideWidth: Math.max(leftControls.implicitWidth,
+                                                                        rightControls.implicitWidth)
+                            readonly property real controlHeight: Math.max(leftControls.implicitHeight,
+                                                                           Math.max(playPauseButton.implicitHeight,
+                                                                                    rightControls.implicitHeight))
 
-                            Button {
-                                objectName: "prevButton"
-                                text: "⏮"
-                                flat: true
-                                Material.roundedScale: theme.radius
-                                focusPolicy: Qt.NoFocus
-                                enabled: backend.queueCount > 0
-                                onClicked: backend.previousTrack()
+                            Item {
+                                Layout.preferredWidth: transportRow.sideWidth
+                                Layout.preferredHeight: transportRow.controlHeight
+
+                                Row {
+                                    id: leftControls
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Button {
+                                        objectName: "shuffleButton"
+                                        text: qsTr("Shuffle")
+                                        flat: !backend.shuffle
+                                        Material.roundedScale: theme.radius
+                                        focusPolicy: Qt.NoFocus
+                                        font.pixelSize: 12
+                                        onClicked: backend.toggleShuffle()
+                                    }
+
+                                    Button {
+                                        objectName: "prevButton"
+                                        text: "⏮"
+                                        flat: true
+                                        Material.roundedScale: theme.radius
+                                        focusPolicy: Qt.NoFocus
+                                        enabled: backend.queueCount > 0
+                                        onClicked: backend.previousTrack()
+                                    }
+                                }
                             }
 
                             Button {
@@ -1703,26 +1724,38 @@ ApplicationWindow {
                                 }
                             }
 
-                            Button {
-                                objectName: "nextButton"
-                                text: "⏭"
-                                flat: true
-                                Material.roundedScale: theme.radius
-                                focusPolicy: Qt.NoFocus
-                                enabled: backend.queueCount > 0
-                                onClicked: backend.nextTrack()
-                            }
+                            Item {
+                                Layout.preferredWidth: transportRow.sideWidth
+                                Layout.preferredHeight: transportRow.controlHeight
 
-                            Button {
-                                objectName: "repeatButton"
-                                text: backend.repeatMode === 2
-                                      ? qsTr("Repeat 1")
-                                      : (backend.repeatMode === 1 ? qsTr("Repeat All") : qsTr("Repeat"))
-                                flat: backend.repeatMode === 0
-                                Material.roundedScale: theme.radius
-                                focusPolicy: Qt.NoFocus
-                                font.pixelSize: 12
-                                onClicked: backend.cycleRepeat()
+                                Row {
+                                    id: rightControls
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Button {
+                                        objectName: "nextButton"
+                                        text: "⏭"
+                                        flat: true
+                                        Material.roundedScale: theme.radius
+                                        focusPolicy: Qt.NoFocus
+                                        enabled: backend.queueCount > 0
+                                        onClicked: backend.nextTrack()
+                                    }
+
+                                    Button {
+                                        objectName: "repeatButton"
+                                        text: backend.repeatMode === 2
+                                              ? qsTr("Repeat 1")
+                                              : (backend.repeatMode === 1 ? qsTr("Repeat All") : qsTr("Repeat"))
+                                        flat: backend.repeatMode === 0
+                                        Material.roundedScale: theme.radius
+                                        focusPolicy: Qt.NoFocus
+                                        font.pixelSize: 12
+                                        onClicked: backend.cycleRepeat()
+                                    }
+                                }
                             }
                         }
 

@@ -1,6 +1,6 @@
-# Maq Local Music
+# maq-local-music
 
-![Maq Local Music](docs/screenshot.png)
+![maq-local-music](docs/screenshot.png)
 
 A local music player for Omarchy. It is built around the metadata stored in your
 own audio files: title, artist, album, album artist, year, track number,

@@ -4,7 +4,7 @@ Last updated: 2026-12-14
 
 ## Project
 
-Maq Local Music is a keyboard-first local music player for Omarchy, built with C++ and Qt Quick. The main UI is in `src/Main.qml`; playback, scanning and library state live in the C++ backend and models under `src/`.
+maq-local-music is a keyboard-first local music player for Omarchy, built with C++ and Qt Quick. The main UI is in `src/Main.qml`; playback, scanning and library state live in the C++ backend and models under `src/`.
 
 ## Current work
 

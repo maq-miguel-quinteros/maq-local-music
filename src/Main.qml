@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 760
     minimumHeight: 520
     visible: true
-    title: qsTr("Maq Local Music")
+    title: qsTr("maq-local-music")
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark

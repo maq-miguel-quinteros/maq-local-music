@@ -1164,12 +1164,19 @@ private slots:
         QCOMPARE(queue->trackAt(4).path, path1);
         QCOMPARE(queue->trackAt(5).path, path2);
 
-        // Shift+Up shrinks the range back to the anchor side.
+        // Shift+Up snaps to whole albums: row 1 belongs to the second album,
+        // so the range still covers all three rows; a second press lands on
+        // the first album alone.
         QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
         QTest::keyClick(window, 'A');
-        QTRY_COMPARE(backend.queueCount(), 8);
+        QTRY_COMPARE(backend.queueCount(), 9);
         QCOMPARE(queue->trackAt(6).path, path0);
         QCOMPARE(queue->trackAt(7).path, path1);
+        QCOMPARE(queue->trackAt(8).path, path2);
+        QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 10);
+        QCOMPARE(queue->trackAt(9).path, path0);
 
         // A non-contiguous selection {0, 2} dragged from a selected row lands
         // in the queue in library order, not click order.
@@ -1193,6 +1200,65 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTest::keyClick(window, 'A');
         QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(2).path, path2);
+
+        // Clicking an album header selects the whole album, and Ctrl+click
+        // combines albums. Rows: 0 is the one-track first album, 1-2 the
+        // two-track second album.
+        backend.clearQueue();
+        auto *header1 = item(window->contentItem(), "albumHeaderMouse_1");
+        auto *header0 = item(window->contentItem(), "albumHeaderMouse_0");
+        QVERIFY(header0 && header1);
+        const auto headerCenter = [&](QQuickItem *header) {
+            return header->mapToScene(
+                QPointF(header->width() / 2, header->height() / 2)).toPoint();
+        };
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, headerCenter(header1));
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queue->trackAt(0).path, path1);
+        QCOMPARE(queue->trackAt(1).path, path2);
+
+        // Ctrl+click on the other album's header adds it to the selection, so
+        // 'A' now enqueues all three tracks.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header0));
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 5);
+        QCOMPARE(queue->trackAt(2).path, path0);
+        QCOMPARE(queue->trackAt(3).path, path1);
+        QCOMPARE(queue->trackAt(4).path, path2);
+
+        // Ctrl+click again removes that album from the selection.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header0));
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 7);
+        QCOMPARE(queue->trackAt(5).path, path1);
+        QCOMPARE(queue->trackAt(6).path, path2);
+
+        // Shift+click between two album headers selects every album between.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, headerCenter(header0));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, headerCenter(header1));
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 10);
+        QCOMPARE(queue->trackAt(7).path, path0);
+        QCOMPARE(queue->trackAt(8).path, path1);
+        QCOMPARE(queue->trackAt(9).path, path2);
+
+        // Dragging a selected album header carries the whole selection.
+        backend.clearQueue();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, headerCenter(header0));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header1));
+        queueList = item(window->contentItem(), "queueList");
+        queueDropArea = item(window->contentItem(), "queueDropArea");
+        const QPoint albumDragStart = headerCenter(header1);
+        const QPoint albumQueueTop = queueList->mapToScene(QPointF(queueList->width() / 2, 5)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, albumDragStart);
+        QTest::mouseMove(window, albumQueueTop, 100);
+        QVERIFY(queueDropArea->property("containsDraggedTrack").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, albumQueueTop);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path1);
         QCOMPARE(queue->trackAt(2).path, path2);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));

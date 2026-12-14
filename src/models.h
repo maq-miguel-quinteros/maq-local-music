@@ -120,6 +120,9 @@ public:
     int filteredCount() const { return m_filtered.size(); }
     Track trackAt(int row) const;
     Q_INVOKABLE QString pathAtRow(int row) const;
+    Q_INVOKABLE bool albumHeaderAtRow(int row) const;
+    Q_INVOKABLE int albumFirstRowFor(int row) const;
+    Q_INVOKABLE int albumLastRowFor(int row) const;
     Track trackForPath(const QString &path) const;
     QList<Track> tracksForAlbumPath(const QString &path) const;
     QList<Track> filteredTracks() const;

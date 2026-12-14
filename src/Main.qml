@@ -208,11 +208,22 @@ ApplicationWindow {
         } else if (activePane === 1 && libraryList.count > 0) {
             const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
             libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, base + delta))
-            // Plain arrows collapse the multi-selection to the new row.
-            const single = {}
-            single[libraryList.currentIndex] = true
-            librarySelection = single
-            librarySelectionAnchor = libraryList.currentIndex
+            // Plain arrows collapse the multi-selection to the new row, or to
+            // the whole album when the row is an album header.
+            const model = backend.libraryModel
+            const nextIndex = libraryList.currentIndex
+            if (model.albumHeaderAtRow(nextIndex)) {
+                const sel = {}
+                for (let i = model.albumFirstRowFor(nextIndex); i <= model.albumLastRowFor(nextIndex); ++i)
+                    sel[i] = true
+                librarySelection = sel
+                librarySelectionAnchor = model.albumFirstRowFor(nextIndex)
+            } else {
+                const single = {}
+                single[nextIndex] = true
+                librarySelection = single
+                librarySelectionAnchor = nextIndex
+            }
         } else if (activePane === 2 && queueList.count > 0) {
             const base = queueList.currentIndex < 0 ? 0 : queueList.currentIndex
             queueList.currentIndex = Math.max(0, Math.min(queueList.count - 1, base + delta))
@@ -224,9 +235,58 @@ ApplicationWindow {
         librarySelectionAnchor = -1
     }
 
+    // Selects whole albums: both ends of the range snap outward to their
+    // album's first and last rows.
+    function selectLibraryRange(fromRow, toRow) {
+        const model = backend.libraryModel
+        const lo = Math.min(fromRow, toRow)
+        const hi = Math.max(fromRow, toRow)
+        const first = Math.max(0, model.albumFirstRowFor(lo))
+        const last = Math.min(libraryList.count - 1, model.albumLastRowFor(hi))
+        const next = {}
+        for (let i = first; i <= last; ++i)
+            next[i] = true
+        librarySelection = next
+    }
+
     function selectLibraryRow(index, modifiers) {
         if (index < 0 || index >= libraryList.count) {
             clearLibrarySelection()
+            return
+        }
+        const model = backend.libraryModel
+        if (model.albumHeaderAtRow(index)) {
+            // Clicking an album header selects the whole album.
+            const first = model.albumFirstRowFor(index)
+            const last = model.albumLastRowFor(index)
+            if (modifiers & Qt.ControlModifier) {
+                const next = {}
+                for (const key in librarySelection)
+                    next[key] = true
+                let allSelected = true
+                for (let i = first; i <= last; ++i) {
+                    if (next[i] === undefined) {
+                        allSelected = false
+                        break
+                    }
+                }
+                for (let i = first; i <= last; ++i) {
+                    if (allSelected)
+                        delete next[i]
+                    else
+                        next[i] = true
+                }
+                librarySelection = next
+                librarySelectionAnchor = index
+            } else if (modifiers & Qt.ShiftModifier && librarySelectionAnchor >= 0) {
+                selectLibraryRange(librarySelectionAnchor, last)
+            } else {
+                const next = {}
+                for (let i = first; i <= last; ++i)
+                    next[i] = true
+                librarySelection = next
+                librarySelectionAnchor = first
+            }
             return
         }
         if (modifiers & Qt.ControlModifier) {
@@ -240,12 +300,7 @@ ApplicationWindow {
             librarySelection = next
             librarySelectionAnchor = index
         } else if (modifiers & Qt.ShiftModifier && librarySelectionAnchor >= 0) {
-            const lo = Math.min(librarySelectionAnchor, index)
-            const hi = Math.max(librarySelectionAnchor, index)
-            const next = {}
-            for (let i = lo; i <= hi; ++i)
-                next[i] = true
-            librarySelection = next
+            selectLibraryRange(librarySelectionAnchor, index)
         } else {
             const next = {}
             next[index] = true
@@ -265,12 +320,7 @@ ApplicationWindow {
         libraryList.currentIndex = next
         const anchor = librarySelectionAnchor >= 0 && librarySelectionAnchor < count
                        ? librarySelectionAnchor : base
-        const lo = Math.min(anchor, next)
-        const hi = Math.max(anchor, next)
-        const sel = {}
-        for (let i = lo; i <= hi; ++i)
-            sel[i] = true
-        librarySelection = sel
+        selectLibraryRange(anchor, next)
         librarySelectionAnchor = anchor
     }
 
@@ -1118,6 +1168,9 @@ ApplicationWindow {
                                                             win.draggingLibraryAlbum = true
                                                             win.draggingLibraryAlbumPath = libDelegate.path
                                                             win.draggingLibraryTrackTitle = libDelegate.albumTitle
+                                                            // A selected album header drags the whole selection.
+                                                            win.draggingLibraryTrackPaths = win.librarySelection[libDelegate.index] !== undefined
+                                                                                      ? win.selectedLibraryPaths() : []
                                                         }
                                                         if (pressed && win.draggingLibraryAlbum) {
                                                             const point = albumHeaderMouse.mapToItem(appContent, mouse.x, mouse.y)
@@ -1139,18 +1192,25 @@ ApplicationWindow {
                                                         const point = albumHeaderMouse.mapToItem(queueDropArea, mouse.x, mouse.y)
                                                         if (point.x >= 0 && point.y >= 0
                                                                 && point.x < queueDropArea.width && point.y < queueDropArea.height) {
-                                                            backend.enqueueAlbumAtQueuePosition(
-                                                                        win.draggingLibraryAlbumPath,
-                                                                        win.queueInsertionIndexAt(point))
+                                                            if (win.draggingLibraryTrackPaths.length > 1)
+                                                                backend.enqueueTrackPathsAtQueuePosition(
+                                                                            win.draggingLibraryTrackPaths,
+                                                                            win.queueInsertionIndexAt(point))
+                                                            else
+                                                                backend.enqueueAlbumAtQueuePosition(
+                                                                            win.draggingLibraryAlbumPath,
+                                                                            win.queueInsertionIndexAt(point))
                                                         }
                                                         win.draggingLibraryAlbum = false
                                                         win.draggingLibraryAlbumPath = ""
                                                         win.draggingLibraryTrackTitle = ""
+                                                        win.draggingLibraryTrackPaths = []
                                                     }
                                                     onCanceled: {
                                                         win.draggingLibraryAlbum = false
                                                         win.draggingLibraryAlbumPath = ""
                                                         win.draggingLibraryTrackTitle = ""
+                                                        win.draggingLibraryTrackPaths = []
                                                     }
                                                 }
                                             }
@@ -1679,10 +1739,10 @@ ApplicationWindow {
 
                                     Label {
                                         anchors.centerIn: parent
-                                        text: win.draggingLibraryAlbum
-                                              ? qsTr("Drop album to insert its tracks")
-                                              : (win.draggingLibraryTrackPaths.length > 1
-                                                 ? qsTr("Drop selection to add to queue")
+                                        text: win.draggingLibraryTrackPaths.length > 1
+                                              ? qsTr("Drop selection to add to queue")
+                                              : (win.draggingLibraryAlbum
+                                                 ? qsTr("Drop album to insert its tracks")
                                                  : qsTr("Drop track to add to queue"))
                                         color: theme.foreground
                                         font.bold: true

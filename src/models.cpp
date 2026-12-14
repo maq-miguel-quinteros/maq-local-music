@@ -633,6 +633,35 @@ QString LibraryModel::pathAtRow(int row) const {
     return trackAt(row).path;
 }
 
+bool LibraryModel::albumHeaderAtRow(int row) const {
+    if (row < 0 || row >= m_filtered.size())
+        return false;
+    const Track &t = m_allTracks[m_filtered[row]];
+    return row == 0
+        || albumGroupKey(t) != albumGroupKey(m_allTracks[m_filtered[row - 1]]);
+}
+
+int LibraryModel::albumFirstRowFor(int row) const {
+    if (row < 0 || row >= m_filtered.size())
+        return -1;
+    const QString key = albumGroupKey(m_allTracks[m_filtered[row]]);
+    int first = row;
+    while (first > 0 && albumGroupKey(m_allTracks[m_filtered[first - 1]]) == key)
+        --first;
+    return first;
+}
+
+int LibraryModel::albumLastRowFor(int row) const {
+    if (row < 0 || row >= m_filtered.size())
+        return -1;
+    const QString key = albumGroupKey(m_allTracks[m_filtered[row]]);
+    int last = row;
+    while (last + 1 < m_filtered.size()
+           && albumGroupKey(m_allTracks[m_filtered[last + 1]]) == key)
+        ++last;
+    return last;
+}
+
 Track LibraryModel::trackForPath(const QString &path) const {
     const auto it = m_indexByPath.constFind(path);
     return it == m_indexByPath.constEnd() ? Track{} : m_allTracks[it.value()];

@@ -37,6 +37,10 @@ ApplicationWindow {
     property point queueDragPosition: Qt.point(0, 0)
     property point libraryDragPosition: Qt.point(0, 0)
     property int columnWidthRevision: 0
+    // Library multi-selection: row index -> true, plus the anchor row for ranges.
+    property var librarySelection: ({})
+    property int librarySelectionAnchor: -1
+    property var draggingLibraryTrackPaths: []
 
     // 0 = Folder tree, 1 = Library, 2 = Playback queue
     property int activePane: 1
@@ -204,10 +208,89 @@ ApplicationWindow {
         } else if (activePane === 1 && libraryList.count > 0) {
             const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
             libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, base + delta))
+            // Plain arrows collapse the multi-selection to the new row.
+            const single = {}
+            single[libraryList.currentIndex] = true
+            librarySelection = single
+            librarySelectionAnchor = libraryList.currentIndex
         } else if (activePane === 2 && queueList.count > 0) {
             const base = queueList.currentIndex < 0 ? 0 : queueList.currentIndex
             queueList.currentIndex = Math.max(0, Math.min(queueList.count - 1, base + delta))
         }
+    }
+
+    function clearLibrarySelection() {
+        librarySelection = {}
+        librarySelectionAnchor = -1
+    }
+
+    function selectLibraryRow(index, modifiers) {
+        if (index < 0 || index >= libraryList.count) {
+            clearLibrarySelection()
+            return
+        }
+        if (modifiers & Qt.ControlModifier) {
+            const next = {}
+            for (const key in librarySelection)
+                next[key] = true
+            if (next[index] === undefined)
+                next[index] = true
+            else
+                delete next[index]
+            librarySelection = next
+            librarySelectionAnchor = index
+        } else if (modifiers & Qt.ShiftModifier && librarySelectionAnchor >= 0) {
+            const lo = Math.min(librarySelectionAnchor, index)
+            const hi = Math.max(librarySelectionAnchor, index)
+            const next = {}
+            for (let i = lo; i <= hi; ++i)
+                next[i] = true
+            librarySelection = next
+        } else {
+            const next = {}
+            next[index] = true
+            librarySelection = next
+            librarySelectionAnchor = index
+        }
+    }
+
+    function extendLibrarySelection(delta) {
+        const count = libraryList.count
+        if (count === 0)
+            return
+        const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
+        const next = Math.max(0, Math.min(count - 1, base + delta))
+        if (next === base)
+            return
+        libraryList.currentIndex = next
+        const anchor = librarySelectionAnchor >= 0 && librarySelectionAnchor < count
+                       ? librarySelectionAnchor : base
+        const lo = Math.min(anchor, next)
+        const hi = Math.max(anchor, next)
+        const sel = {}
+        for (let i = lo; i <= hi; ++i)
+            sel[i] = true
+        librarySelection = sel
+        librarySelectionAnchor = anchor
+    }
+
+    function selectedLibraryPaths() {
+        const paths = []
+        for (let i = 0; i < libraryList.count; ++i) {
+            if (librarySelection[i] !== undefined) {
+                const path = backend.libraryModel.pathAtRow(i)
+                if (path)
+                    paths.push(path)
+            }
+        }
+        return paths
+    }
+
+    function libraryDragPaths(index, fallbackPath) {
+        if (librarySelection[index] === undefined)
+            return [fallbackPath]
+        const paths = selectedLibraryPaths()
+        return paths.length > 0 ? paths : [fallbackPath]
     }
 
     function activateSelection() {
@@ -223,8 +306,12 @@ ApplicationWindow {
     function enqueueSelection() {
         if (activePane === 0 && folderList.currentIndex >= 0) {
             backend.enqueueFolderRow(folderList.currentIndex)
-        } else if (activePane === 1 && libraryList.currentIndex >= 0) {
-            backend.enqueueLibraryRow(libraryList.currentIndex)
+        } else if (activePane === 1) {
+            const paths = selectedLibraryPaths()
+            if (paths.length > 0)
+                backend.enqueueTrackPathsAtQueuePosition(paths, -1)
+            else if (libraryList.currentIndex >= 0)
+                backend.enqueueLibraryRow(libraryList.currentIndex)
         }
     }
 
@@ -249,6 +336,8 @@ ApplicationWindow {
     Shortcut { sequence: "3"; enabled: !win.typing; onActivated: win.activePane = 2 }
     Shortcut { sequence: "Up"; enabled: !win.typing; onActivated: win.moveSelection(-1) }
     Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: win.moveSelection(1) }
+    Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
+    Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
     Shortcut { sequence: "Right"; enabled: !win.typing && win.activePane === 0; onActivated: backend.expandFolder(folderList.currentIndex) }
     Shortcut { sequence: "Left"; enabled: !win.typing && win.activePane === 0; onActivated: backend.collapseFolder(folderList.currentIndex) }
     Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.activateSelection() }
@@ -257,16 +346,25 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+C"; enabled: !win.typing; onActivated: backend.clearQueue() }
     Shortcut {
         sequence: "Escape"
-        enabled: win.typing || help.opened
+        enabled: win.typing || help.opened || Object.keys(win.librarySelection).length > 0
         onActivated: {
             if (help.opened) {
                 help.close()
-            } else if (searchField.text.length > 0) {
-                searchField.clear()
+            } else if (win.typing) {
+                if (searchField.text.length > 0)
+                    searchField.clear()
+                else
+                    searchField.focus = false
             } else {
-                searchField.focus = false
+                win.clearLibrarySelection()
             }
         }
+    }
+
+    // A rescan or filter change invalidates row indexes, so the selection resets.
+    Connections {
+        target: backend
+        function onLibraryChanged() { win.clearLibrarySelection() }
     }
 
     Item {
@@ -884,13 +982,14 @@ ApplicationWindow {
 
                                             readonly property bool isPlayingTrack: backend.currentPath === path && backend.hasCurrentTrack
                                             readonly property bool isCurrentRow: ListView.isCurrentItem && win.activePane === 1
+                                            readonly property bool isSelectedRow: win.librarySelection[index] !== undefined
                                             readonly property string dragTrackPath: path
 
                                             width: ListView.view.width
                                             readonly property int albumHeaderHeight: 120
                                             height: (albumHeader ? albumHeaderHeight : 0) + 42
                                             radius: Math.min(4, theme.radius)
-                                            color: isCurrentRow
+                                            color: (isCurrentRow || isSelectedRow)
                                                    ? theme.colors.selection
                                                    : (libHover.hovered ? win.subtleHover : "transparent")
 
@@ -1025,9 +1124,10 @@ ApplicationWindow {
                                                             win.libraryDragPosition = Qt.point(point.x, point.y)
                                                         }
                                                     }
-                                                    onClicked: {
+                                                    onClicked: function(mouse) {
                                                         win.activePane = 1
                                                         libraryList.currentIndex = libDelegate.index
+                                                        win.selectLibraryRow(libDelegate.index, mouse.modifiers)
                                                     }
                                                     onDoubleClicked: {
                                                         win.activePane = 1
@@ -1076,6 +1176,9 @@ ApplicationWindow {
                                                         win.draggingLibraryTrack = true
                                                         win.draggingLibraryTrackPath = libDelegate.dragTrackPath
                                                         win.draggingLibraryTrackTitle = libDelegate.title
+                                                        win.draggingLibraryTrackPaths = win.libraryDragPaths(libDelegate.index, libDelegate.dragTrackPath)
+                                                        if (win.draggingLibraryTrackPaths.length > 1)
+                                                            win.draggingLibraryTrackTitle = qsTr("%Ln tracks", "", win.draggingLibraryTrackPaths.length)
                                                     }
                                                     if (pressed && win.draggingLibraryTrack
                                                             && win.draggingLibraryTrackPath === libDelegate.dragTrackPath) {
@@ -1083,9 +1186,10 @@ ApplicationWindow {
                                                         win.libraryDragPosition = Qt.point(point.x, point.y)
                                                     }
                                                 }
-                                                onClicked: {
+                                                onClicked: function(mouse) {
                                                     win.activePane = 1
                                                     libraryList.currentIndex = libDelegate.index
+                                                    win.selectLibraryRow(libDelegate.index, mouse.modifiers)
                                                 }
                                                 onDoubleClicked: {
                                                     win.activePane = 1
@@ -1097,19 +1201,26 @@ ApplicationWindow {
                                                         const point = libraryMouse.mapToItem(queueDropArea, mouse.x, mouse.y)
                                                         if (point.x >= 0 && point.y >= 0
                                                                 && point.x < queueDropArea.width && point.y < queueDropArea.height) {
-                                                            backend.enqueueTrackAtQueuePosition(
-                                                                        libDelegate.dragTrackPath,
-                                                                        win.queueInsertionIndexAt(point))
+                                                            if (win.draggingLibraryTrackPaths.length > 1)
+                                                                backend.enqueueTrackPathsAtQueuePosition(
+                                                                            win.draggingLibraryTrackPaths,
+                                                                            win.queueInsertionIndexAt(point))
+                                                            else
+                                                                backend.enqueueTrackAtQueuePosition(
+                                                                            libDelegate.dragTrackPath,
+                                                                            win.queueInsertionIndexAt(point))
                                                         }
                                                         win.draggingLibraryTrack = false
                                                         win.draggingLibraryTrackPath = ""
                                                         win.draggingLibraryTrackTitle = ""
+                                                        win.draggingLibraryTrackPaths = []
                                                     }
                                                 }
                                                 onCanceled: {
                                                     win.draggingLibraryTrack = false
                                                     win.draggingLibraryTrackPath = ""
                                                     win.draggingLibraryTrackTitle = ""
+                                                    win.draggingLibraryTrackPaths = []
                                                 }
                                             }
 
@@ -1570,7 +1681,9 @@ ApplicationWindow {
                                         anchors.centerIn: parent
                                         text: win.draggingLibraryAlbum
                                               ? qsTr("Drop album to insert its tracks")
-                                              : qsTr("Drop track to add to queue")
+                                              : (win.draggingLibraryTrackPaths.length > 1
+                                                 ? qsTr("Drop selection to add to queue")
+                                                 : qsTr("Drop track to add to queue"))
                                         color: theme.foreground
                                         font.bold: true
                                     }
@@ -2019,6 +2132,27 @@ ApplicationWindow {
                             Layout.preferredWidth: 42
                             Layout.preferredHeight: 144
 
+                            // The wheel works anywhere on the VOL/slider/mute column.
+                            WheelHandler {
+                                onWheel: function(event) {
+                                    const notches = event.pixelDelta.y !== 0
+                                                    ? event.pixelDelta.y / 400
+                                                    : event.angleDelta.y / 120
+                                    if (notches === 0) {
+                                        event.accepted = false
+                                        return
+                                    }
+                                    const next = Math.max(0, Math.min(1, volumeSlider.value + notches * 0.05))
+                                    if (next !== volumeSlider.value) {
+                                        volumeSlider.value = next
+                                        backend.volume = next
+                                        if (next > 0 && backend.muted)
+                                            backend.toggleMute()
+                                    }
+                                    event.accepted = true
+                                }
+                            }
+
                             Label {
                                 id: volumeLabel
                                 objectName: "volumeLabel"
@@ -2072,6 +2206,8 @@ ApplicationWindow {
                                 contentItem: Canvas {
                                     id: muteGlyph
                                     objectName: "muteGlyph"
+                                    // Volume all the way down reads as muted too.
+                                    readonly property bool mutedLook: backend.muted || backend.volume < 0.01
                                     anchors.fill: parent
                                     onPaint: {
                                         const ctx = getContext("2d")
@@ -2096,7 +2232,7 @@ ApplicationWindow {
                                         ctx.closePath()
                                         ctx.fill()
 
-                                        if (backend.muted) {
+                                        if (mutedLook) {
                                             ctx.beginPath()
                                             ctx.moveTo(4, -4)
                                             ctx.lineTo(10, 4)
@@ -2193,7 +2329,10 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                text: win.draggingQueueRow ? win.draggingQueueRowTitle : win.draggingLibraryTrackTitle
+                text: win.draggingQueueRow ? win.draggingQueueRowTitle
+                     : (win.draggingLibraryTrackPaths.length > 1
+                        ? qsTr("%Ln tracks", "", win.draggingLibraryTrackPaths.length)
+                        : win.draggingLibraryTrackTitle)
                 color: theme.foreground
                 font.pixelSize: 13
                 elide: Text.ElideRight
@@ -2235,6 +2374,8 @@ ApplicationWindow {
                     { keys: "M", action: qsTr("Mute or unmute") },
                     { keys: "1 / 2 / 3", action: qsTr("Focus folders, library, or queue") },
                     { keys: "Up / Down", action: qsTr("Move selection") },
+                    { keys: "Ctrl / Shift + click", action: qsTr("Select several library tracks") },
+                    { keys: "Shift+Up / Down", action: qsTr("Extend library selection") },
                     { keys: "Left / Right", action: qsTr("Collapse or expand folder") },
                     { keys: "Return", action: qsTr("Play selected folder, track, or queue item") },
                     { keys: "A", action: qsTr("Append selected track or folder to queue") },

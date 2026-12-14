@@ -76,7 +76,7 @@ omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg
 ## Features
 
 - **Folder Tree**: Browse local music directories recursively, expand/collapse subfolders, filter the library by folder, and play or enqueue entire folders.
-- **Library**: Fast asynchronous discovery with background `ffprobe` metadata indexing and instant search across title, artist, album, and path.
+- **Library**: Fast asynchronous discovery with background `ffprobe` metadata indexing and instant search across title, artist, album, and path. Select several tracks with `Ctrl`/`Shift`+click or `Shift`+arrow keys, then drag the selection to the queue or press `A` to append it.
 - **Album headers**: Tracks are grouped by album with cover art, artist, title, year, total duration, average bitrate, file count, codecs and size.
 - **Playing Queue**: Play, pause, seek, shuffle, cycle repeat (Off / All / One), reorder tracks, remove items, and restore your queue across launches.
 - **Lyrics**: Reads lyrics from track metadata. Timed LRC lyrics follow the current line during playback; plain lyrics are shown without highlighting; tracks without lyrics show `sin letra en los metadatos`.
@@ -95,7 +95,7 @@ omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg
 | `Up` / `Down` | Move selection |
 | `Left` / `Right` | Collapse or expand folder |
 | `Return` | Play selected folder, track, or queue item |
-| `A` | Append selected track or folder to queue |
+| `A` | Append selected track(s) or folder to queue |
 | `Delete` | Remove selected item from queue |
 | `Shift+C` | Clear queue |
 | `/` or `Ctrl+F` | Search library |

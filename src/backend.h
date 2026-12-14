@@ -135,6 +135,7 @@ public:
     Q_INVOKABLE void enqueueLibraryRow(int row);
     Q_INVOKABLE void enqueueTrackPath(const QString &path);
     Q_INVOKABLE void enqueueTrackAtQueuePosition(const QString &path, int queuePosition);
+    Q_INVOKABLE void enqueueTrackPathsAtQueuePosition(const QStringList &paths, int queuePosition);
     Q_INVOKABLE void enqueueAllFiltered();
     Q_INVOKABLE void playAlbumFromLibraryPath(const QString &path);
     Q_INVOKABLE void enqueueAlbumAtQueuePosition(const QString &path, int queuePosition);

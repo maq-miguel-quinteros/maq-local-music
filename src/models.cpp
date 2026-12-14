@@ -629,6 +629,10 @@ Track LibraryModel::trackAt(int row) const {
     return m_allTracks[m_filtered[row]];
 }
 
+QString LibraryModel::pathAtRow(int row) const {
+    return trackAt(row).path;
+}
+
 Track LibraryModel::trackForPath(const QString &path) const {
     const auto it = m_indexByPath.constFind(path);
     return it == m_indexByPath.constEnd() ? Track{} : m_allTracks[it.value()];

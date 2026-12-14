@@ -855,6 +855,27 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, mutePoint);
         QVERIFY(!backend.muted());
         QCOMPARE(backend.volume(), volumeBeforeMute);
+
+        // The wheel over the volume column changes the level; all the way down
+        // the glyph takes the muted look and scrolling back up restores it.
+        auto *volumeStack = item(window->contentItem(), "volumeControlStack");
+        QVERIFY(volumeStack);
+        const QPoint volumeWheelsPoint = volumeStack->mapToScene(
+            QPointF(volumeStack->width() / 2, volumeStack->height() / 2)).toPoint();
+        const auto wheel = [&](int angleDeltaY) {
+            QWheelEvent event(QPointF(volumeWheelsPoint), QPointF(volumeWheelsPoint),
+                              QPoint(0, 0), QPoint(0, angleDeltaY),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        for (int i = 0; i < 25; ++i)
+            wheel(-120);
+        QTRY_VERIFY(backend.volume() < 0.01);
+        QTRY_VERIFY(muteGlyph->property("mutedLook").toBool());
+        for (int i = 0; i < 10; ++i)
+            wheel(120);
+        QTRY_VERIFY(backend.volume() > 0.4);
+        QTRY_VERIFY(!muteGlyph->property("mutedLook").toBool());
         auto *spectrumBar = item(window->contentItem(), "spectrumBar_0");
         QVERIFY(spectrumBar);
         QVERIFY(spectrumBar->width() > 8.0);
@@ -1056,6 +1077,123 @@ private slots:
         QTRY_COMPARE(qobject_cast<QueueModel *>(backend.queueModel())->trackAt(0).path, secondTrackPath);
         QCOMPARE(backend.currentQueueIndex(), 1);
         QCOMPARE(backend.currentPath(), firstAlbumTrack);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void libraryMultiSelectAndDragSelection() {
+        QTemporaryDir dir;
+        const QString musicRoot = dir.path() + "/Music";
+        QVERIFY(QDir().mkpath(musicRoot + "/Band"));
+        QVERIFY(write(musicRoot + "/Band/01 - Ocean.mp3", "a"));
+        QVERIFY(write(musicRoot + "/Band/02 - Drive.mp3", "b"));
+        QVERIFY(write(musicRoot + "/Band/03 - Tide.mp3", "c"));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot}, false, fakeFfprobe(dir.path()));
+        QTRY_COMPARE(backend.totalTrackCount(), 3);
+        QTRY_VERIFY(!backend.scanning());
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto *library = qobject_cast<LibraryModel *>(backend.libraryModel());
+        QVERIFY(library);
+        const QString path0 = library->trackAt(0).path;
+        const QString path1 = library->trackAt(1).path;
+        const QString path2 = library->trackAt(2).path;
+        auto *queue = qobject_cast<QueueModel *>(backend.queueModel());
+        QVERIFY(queue);
+
+        for (int row = 0; row < 3; ++row)
+            QVERIFY(item(window->contentItem(), "libraryTrackRow_" + QString::number(row)));
+        const auto rowCenter = [&](int row) {
+            auto *rowItem = item(window->contentItem(), "libraryTrackRow_" + QString::number(row));
+            return rowItem->mapToScene(
+                QPointF(rowItem->width() / 2, rowItem->height() / 2)).toPoint();
+        };
+
+        // Ctrl+click toggles rows in and out of the selection; 'A' enqueues
+        // every selected path in library order.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(0));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, rowCenter(2));
+        auto *delegate0 = item(window->contentItem(), "libraryTrack_0");
+        auto *delegate2 = item(window->contentItem(), "libraryTrack_2");
+        QVERIFY(delegate0 && delegate2);
+        QVERIFY(delegate0->property("isSelectedRow").toBool());
+        QVERIFY(delegate2->property("isSelectedRow").toBool());
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path2);
+
+        // Ctrl+click on a selected row removes it again.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, rowCenter(2));
+        QVERIFY(!delegate2->property("isSelectedRow").toBool());
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(2).path, path0);
+
+        // Shift+click selects the whole range from the anchor.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(0));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, rowCenter(2));
+        QVERIFY(delegate0->property("isSelectedRow").toBool());
+        QVERIFY(delegate2->property("isSelectedRow").toBool());
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 6);
+        QCOMPARE(queue->trackAt(3).path, path0);
+        QCOMPARE(queue->trackAt(4).path, path1);
+        QCOMPARE(queue->trackAt(5).path, path2);
+
+        // Shift+Up shrinks the range back to the anchor side.
+        QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 8);
+        QCOMPARE(queue->trackAt(6).path, path0);
+        QCOMPARE(queue->trackAt(7).path, path1);
+
+        // A non-contiguous selection {0, 2} dragged from a selected row lands
+        // in the queue in library order, not click order.
+        backend.clearQueue();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(0));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, rowCenter(2));
+        auto *queueList = item(window->contentItem(), "queueList");
+        auto *queueDropArea = item(window->contentItem(), "queueDropArea");
+        QVERIFY(queueList && queueDropArea);
+        const QPoint dragStart = rowCenter(2);
+        const QPoint queueTop = queueList->mapToScene(QPointF(queueList->width() / 2, 5)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, dragStart);
+        QTest::mouseMove(window, queueTop, 100);
+        QVERIFY(queueDropArea->property("containsDraggedTrack").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, queueTop);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path2);
+
+        // Escape clears the selection; 'A' falls back to the current row.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(2).path, path2);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

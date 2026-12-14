@@ -444,6 +444,29 @@ void Backend::enqueueTrackAtQueuePosition(const QString &path, int queuePosition
     saveState();
 }
 
+void Backend::enqueueTrackPathsAtQueuePosition(const QStringList &paths, int queuePosition) {
+    QList<Track> tracks;
+    tracks.reserve(paths.size());
+    for (const QString &path : paths) {
+        const Track track = m_libraryModel.trackForPath(path);
+        if (!track.path.isEmpty())
+            tracks.append(track);
+    }
+    if (tracks.isEmpty())
+        return;
+    const bool wasEmpty = m_queueModel.count() == 0;
+    if (queuePosition < 0)
+        m_queueModel.appendTracks(tracks);
+    else
+        m_queueModel.insertTracks(queuePosition, tracks);
+    if (wasEmpty) {
+        m_queueModel.setCurrentIndex(0);
+        m_audioLoadedForCurrent = false;
+        updateDurationFromCurrentTrack();
+    }
+    saveState();
+}
+
 void Backend::enqueueAllFiltered() {
     const QList<Track> tracks = m_libraryModel.filteredTracks();
     if (tracks.isEmpty())

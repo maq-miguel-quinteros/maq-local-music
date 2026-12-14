@@ -119,6 +119,7 @@ public:
     int totalCount() const { return m_allTracks.size(); }
     int filteredCount() const { return m_filtered.size(); }
     Track trackAt(int row) const;
+    Q_INVOKABLE QString pathAtRow(int row) const;
     Track trackForPath(const QString &path) const;
     QList<Track> tracksForAlbumPath(const QString &path) const;
     QList<Track> filteredTracks() const;

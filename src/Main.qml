@@ -1401,20 +1401,32 @@ ApplicationWindow {
                                 z: 2
                                 // Always present, even when the tracks fit on screen.
                                 policy: ScrollBar.AlwaysOn
-                                size: Math.max(0.06, Math.min(1, libraryList.height
-                                                                 / Math.max(1, libraryList.contentHeight)))
+                                // Drive the bar from the model's exact pixel height:
+                                // ListView.contentHeight is only an estimate until every
+                                // delegate exists, and a wrong size makes the thumb
+                                // shrink while scrolling.
+                                readonly property real trackAreaHeight: backend.libraryModel.contentHeightPx
+                                readonly property real trackMaxY: Math.max(0, trackAreaHeight - libraryList.height)
+                                readonly property real trackThumbFraction: Math.max(0.06, Math.min(1,
+                                        libraryList.height / Math.max(1, trackAreaHeight)))
+                                size: trackThumbFraction
                                 onPositionChanged: {
-                                    if (!libraryScrollBar.pressed)
+                                    if (!libraryScrollBar.pressed || trackMaxY <= 0)
                                         return
-                                    const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
-                                    libraryList.contentY = position * maxY
+                                    // ScrollBar.position only ranges to 1 - size, so
+                                    // normalize it before mapping onto contentY.
+                                    const span = Math.max(0.001, 1 - trackThumbFraction)
+                                    libraryList.contentY = Math.max(0, Math.min(trackMaxY,
+                                            position / span * trackMaxY))
                                 }
 
                                 Connections {
                                     target: libraryList
                                     function syncScrollBar() {
-                                        const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
-                                        libraryScrollBar.position = maxY > 0 ? libraryList.contentY / maxY : 0
+                                        if (libraryScrollBar.pressed || libraryScrollBar.trackMaxY <= 0)
+                                            return
+                                        const span = Math.max(0.001, 1 - libraryScrollBar.trackThumbFraction)
+                                        libraryScrollBar.position = libraryList.contentY / libraryScrollBar.trackMaxY * span
                                     }
                                     function onContentYChanged() { syncScrollBar() }
                                     function onContentHeightChanged() { syncScrollBar() }
@@ -2284,10 +2296,23 @@ ApplicationWindow {
                                 color: win.mutedColor
                             }
 
+                            Label {
+                                id: volumePercentLabel
+                                objectName: "volumePercentLabel"
+                                anchors.top: volumeLabel.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width
+                                height: 14
+                                text: Math.round(volumeSlider.value * 100) + "%"
+                                horizontalAlignment: Text.AlignHCenter
+                                font.pixelSize: 9
+                                color: win.mutedColor
+                            }
+
                             Slider {
                                 id: volumeSlider
                                 objectName: "volumeSlider"
-                                anchors.top: volumeLabel.bottom
+                                anchors.top: volumePercentLabel.bottom
                                 anchors.bottom: muteButton.top
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 28

@@ -208,22 +208,11 @@ ApplicationWindow {
         } else if (activePane === 1 && libraryList.count > 0) {
             const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
             libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, base + delta))
-            // Plain arrows collapse the multi-selection to the new row, or to
-            // the whole album when the row is an album header.
-            const model = backend.libraryModel
-            const nextIndex = libraryList.currentIndex
-            if (model.albumHeaderAtRow(nextIndex)) {
-                const sel = {}
-                for (let i = model.albumFirstRowFor(nextIndex); i <= model.albumLastRowFor(nextIndex); ++i)
-                    sel[i] = true
-                librarySelection = sel
-                librarySelectionAnchor = model.albumFirstRowFor(nextIndex)
-            } else {
-                const single = {}
-                single[nextIndex] = true
-                librarySelection = single
-                librarySelectionAnchor = nextIndex
-            }
+            // Plain arrows collapse the multi-selection to the new row.
+            const single = {}
+            single[libraryList.currentIndex] = true
+            librarySelection = single
+            librarySelectionAnchor = libraryList.currentIndex
         } else if (activePane === 2 && queueList.count > 0) {
             const base = queueList.currentIndex < 0 ? 0 : queueList.currentIndex
             queueList.currentIndex = Math.max(0, Math.min(queueList.count - 1, base + delta))
@@ -235,58 +224,20 @@ ApplicationWindow {
         librarySelectionAnchor = -1
     }
 
-    // Selects whole albums: both ends of the range snap outward to their
-    // album's first and last rows.
     function selectLibraryRange(fromRow, toRow) {
-        const model = backend.libraryModel
         const lo = Math.min(fromRow, toRow)
         const hi = Math.max(fromRow, toRow)
-        const first = Math.max(0, model.albumFirstRowFor(lo))
-        const last = Math.min(libraryList.count - 1, model.albumLastRowFor(hi))
         const next = {}
-        for (let i = first; i <= last; ++i)
+        for (let i = lo; i <= hi; ++i)
             next[i] = true
         librarySelection = next
     }
 
+    // Track rows select single tracks; Shift ranges stay at row level so a
+    // partial album can be picked. Only the album header selects whole albums.
     function selectLibraryRow(index, modifiers) {
         if (index < 0 || index >= libraryList.count) {
             clearLibrarySelection()
-            return
-        }
-        const model = backend.libraryModel
-        if (model.albumHeaderAtRow(index)) {
-            // Clicking an album header selects the whole album.
-            const first = model.albumFirstRowFor(index)
-            const last = model.albumLastRowFor(index)
-            if (modifiers & Qt.ControlModifier) {
-                const next = {}
-                for (const key in librarySelection)
-                    next[key] = true
-                let allSelected = true
-                for (let i = first; i <= last; ++i) {
-                    if (next[i] === undefined) {
-                        allSelected = false
-                        break
-                    }
-                }
-                for (let i = first; i <= last; ++i) {
-                    if (allSelected)
-                        delete next[i]
-                    else
-                        next[i] = true
-                }
-                librarySelection = next
-                librarySelectionAnchor = index
-            } else if (modifiers & Qt.ShiftModifier && librarySelectionAnchor >= 0) {
-                selectLibraryRange(librarySelectionAnchor, last)
-            } else {
-                const next = {}
-                for (let i = first; i <= last; ++i)
-                    next[i] = true
-                librarySelection = next
-                librarySelectionAnchor = first
-            }
             return
         }
         if (modifiers & Qt.ControlModifier) {
@@ -306,6 +257,55 @@ ApplicationWindow {
             next[index] = true
             librarySelection = next
             librarySelectionAnchor = index
+        }
+    }
+
+    // Album-granularity selection, used by the album header row. Shift ranges
+    // snap outward so whole albums are always covered.
+    function selectLibraryAlbum(index, modifiers) {
+        if (index < 0 || index >= libraryList.count) {
+            clearLibrarySelection()
+            return
+        }
+        const model = backend.libraryModel
+        const first = model.albumFirstRowFor(index)
+        const last = model.albumLastRowFor(index)
+        if (modifiers & Qt.ControlModifier) {
+            const next = {}
+            for (const key in librarySelection)
+                next[key] = true
+            let allSelected = true
+            for (let i = first; i <= last; ++i) {
+                if (next[i] === undefined) {
+                    allSelected = false
+                    break
+                }
+            }
+            for (let i = first; i <= last; ++i) {
+                if (allSelected)
+                    delete next[i]
+                else
+                    next[i] = true
+            }
+            librarySelection = next
+            librarySelectionAnchor = index
+        } else if (modifiers & Qt.ShiftModifier && librarySelectionAnchor >= 0) {
+            // Selects whole albums: both ends of the range snap outward to
+            // their album's first and last rows.
+            const lo = Math.min(librarySelectionAnchor, index)
+            const hi = Math.max(librarySelectionAnchor, last)
+            const rangeFirst = Math.max(0, model.albumFirstRowFor(lo))
+            const rangeLast = Math.min(libraryList.count - 1, model.albumLastRowFor(hi))
+            const next = {}
+            for (let i = rangeFirst; i <= rangeLast; ++i)
+                next[i] = true
+            librarySelection = next
+        } else {
+            const next = {}
+            for (let i = first; i <= last; ++i)
+                next[i] = true
+            librarySelection = next
+            librarySelectionAnchor = first
         }
     }
 
@@ -1180,7 +1180,7 @@ ApplicationWindow {
                                                     onClicked: function(mouse) {
                                                         win.activePane = 1
                                                         libraryList.currentIndex = libDelegate.index
-                                                        win.selectLibraryRow(libDelegate.index, mouse.modifiers)
+                                                        win.selectLibraryAlbum(libDelegate.index, mouse.modifiers)
                                                     }
                                                     onDoubleClicked: {
                                                         win.activePane = 1

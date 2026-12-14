@@ -1164,19 +1164,16 @@ private slots:
         QCOMPARE(queue->trackAt(4).path, path1);
         QCOMPARE(queue->trackAt(5).path, path2);
 
-        // Shift+Up snaps to whole albums: row 1 belongs to the second album,
-        // so the range still covers all three rows; a second press lands on
-        // the first album alone.
+        // Shift+Up shrinks the row range back toward the anchor.
+        QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 8);
+        QCOMPARE(queue->trackAt(6).path, path0);
+        QCOMPARE(queue->trackAt(7).path, path1);
         QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
         QTest::keyClick(window, 'A');
         QTRY_COMPARE(backend.queueCount(), 9);
-        QCOMPARE(queue->trackAt(6).path, path0);
-        QCOMPARE(queue->trackAt(7).path, path1);
-        QCOMPARE(queue->trackAt(8).path, path2);
-        QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
-        QTest::keyClick(window, 'A');
-        QTRY_COMPARE(backend.queueCount(), 10);
-        QCOMPARE(queue->trackAt(9).path, path0);
+        QCOMPARE(queue->trackAt(8).path, path0);
 
         // A non-contiguous selection {0, 2} dragged from a selected row lands
         // in the queue in library order, not click order.
@@ -1201,6 +1198,14 @@ private slots:
         QTest::keyClick(window, 'A');
         QTRY_COMPARE(backend.queueCount(), 3);
         QCOMPARE(queue->trackAt(2).path, path2);
+
+        // The first track's own row selects just that track, even though it
+        // shares its model row with the album header above it.
+        backend.clearQueue();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(1));
+        QTest::keyClick(window, 'A');
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QCOMPARE(queue->trackAt(0).path, path1);
 
         // Clicking an album header selects the whole album, and Ctrl+click
         // combines albums. Rows: 0 is the one-track first album, 1-2 the

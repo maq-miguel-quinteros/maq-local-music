@@ -1269,6 +1269,66 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void libraryScrollsWithMouseWheel() {
+        QTemporaryDir dir;
+        const QString musicRoot = dir.path() + "/Music";
+        QVERIFY(QDir().mkpath(musicRoot + "/Band"));
+        for (int i = 1; i <= 40; ++i)
+            QVERIFY(write(musicRoot + "/Band/" + QString("%1 - Track.mp3").arg(i, 2, 10, QLatin1Char('0')),
+                          QString::number(i).toUtf8()));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot}, false, fakeFfprobe(dir.path()));
+        QTRY_COMPARE(backend.totalTrackCount(), 40);
+        QTRY_VERIFY(!backend.scanning());
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *libraryList = item(window->contentItem(), "libraryList");
+        QVERIFY(libraryList);
+        QTRY_VERIFY(libraryList->property("contentHeight").toReal()
+                   > libraryList->property("height").toReal() + 100);
+
+        // Wheel-down over the list moves the content and the scrollbar stays
+        // visible instead of fading out at rest.
+        const QPoint listCenter = libraryList->mapToScene(
+            QPointF(libraryList->width() / 2, libraryList->height() / 2)).toPoint();
+        for (int i = 0; i < 5; ++i) {
+            QWheelEvent event(QPointF(listCenter), QPointF(listCenter),
+                              QPoint(0, 0), QPoint(0, -120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &event);
+        }
+        QTRY_VERIFY(libraryList->property("contentY").toReal() > 0);
+
+        auto *scrollBar = item(window->contentItem(), "libraryScrollBar");
+        QVERIFY(scrollBar);
+        auto *scrollContent = qobject_cast<QQuickItem *>(
+            scrollBar->property("contentItem").value<QObject *>());
+        QVERIFY(scrollContent);
+        QVERIFY(scrollContent->opacity() > 0.0);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(MaqLocalMusicTests)

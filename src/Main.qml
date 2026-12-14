@@ -309,6 +309,21 @@ ApplicationWindow {
         }
     }
 
+    // True when every row of the album that owns `index` is selected, so the
+    // album header only lights up for a complete album selection.
+    function libraryAlbumFullySelected(index) {
+        const model = backend.libraryModel
+        const first = model.albumFirstRowFor(index)
+        const last = model.albumLastRowFor(index)
+        if (first < 0 || last < 0)
+            return false
+        for (let i = first; i <= last; ++i) {
+            if (librarySelection[i] === undefined)
+                return false
+        }
+        return true
+    }
+
     function extendLibrarySelection(delta) {
         const count = libraryList.count
         if (count === 0)
@@ -1033,15 +1048,15 @@ ApplicationWindow {
                                             readonly property bool isPlayingTrack: backend.currentPath === path && backend.hasCurrentTrack
                                             readonly property bool isCurrentRow: ListView.isCurrentItem && win.activePane === 1
                                             readonly property bool isSelectedRow: win.librarySelection[index] !== undefined
+                                            readonly property bool albumFullySelected: albumHeader
+                                                                                   && win.libraryAlbumFullySelected(index)
                                             readonly property string dragTrackPath: path
 
                                             width: ListView.view.width
                                             readonly property int albumHeaderHeight: 120
                                             height: (albumHeader ? albumHeaderHeight : 0) + 42
                                             radius: Math.min(4, theme.radius)
-                                            color: (isCurrentRow || isSelectedRow)
-                                                   ? theme.colors.selection
-                                                   : (libHover.hovered ? win.subtleHover : "transparent")
+                                            color: libHover.hovered ? win.subtleHover : "transparent"
 
                                             HoverHandler { id: libHover }
 
@@ -1056,7 +1071,8 @@ ApplicationWindow {
                                                 Rectangle {
                                                     anchors.fill: parent
                                                     anchors.bottomMargin: 1
-                                                    color: win.panelTint
+                                                    color: libDelegate.albumFullySelected
+                                                           ? theme.colors.selection : win.panelTint
                                                 }
 
                                                 Row {
@@ -1213,6 +1229,20 @@ ApplicationWindow {
                                                         win.draggingLibraryTrackPaths = []
                                                     }
                                                 }
+                                            }
+
+                                            // Selection/current highlight covers only the
+                                            // track row; the album header lights up
+                                            // separately when the whole album is selected.
+                                            Rectangle {
+                                                x: 0
+                                                y: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
+                                                width: parent.width
+                                                height: 42
+                                                radius: Math.min(4, theme.radius)
+                                                color: (libDelegate.isCurrentRow || libDelegate.isSelectedRow)
+                                                       ? theme.colors.selection : "transparent"
+                                                visible: libDelegate.isCurrentRow || libDelegate.isSelectedRow
                                             }
 
                                             MouseArea {
@@ -1379,7 +1409,7 @@ ApplicationWindow {
                                               ? theme.accent
                                               : Qt.rgba(theme.foreground.r, theme.foreground.g,
                                                         theme.foreground.b, 0.35))
-                                    opacity: libraryScrollBar.active ? 1 : 0
+                                    opacity: libraryScrollBar.active ? 1 : 0.55
                                     Behavior on color { ColorAnimation { duration: 100 } }
                                 }
                             }

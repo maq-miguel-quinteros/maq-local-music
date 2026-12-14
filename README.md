@@ -104,6 +104,13 @@ omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg
 | `?` or `F1` | Show or hide the shortcuts |
 | `Q` or `Ctrl+Q` | Quit |
 
+## Support
+
+maq-local-music is free and open source. If it is useful to you, you can
+support its development with a donation:
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/maq_miguel_quinteros)
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

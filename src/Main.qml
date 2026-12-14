@@ -995,8 +995,22 @@ ApplicationWindow {
                                         width: libraryTable.width
                                         height: libraryTable.height - libraryHeader.height
                                         clip: true
-                                        spacing: 2
+                                        spacing: backend.libraryModel.rowSpacing
+                                        // Variable-height delegates make contentHeight an
+                                        // estimate; StopAtBounds keeps wheel/scrollbar
+                                        // writes from overshooting it and bouncing back.
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        // Instantiate every delegate so contentHeight is
+                                        // exact — otherwise the bottom of the list is
+                                        // unreachable because uncreated rows' heights are
+                                        // only guessed.
+                                        cacheBuffer: Math.max(400, backend.libraryModel.contentHeightPx)
                                         model: backend.libraryModel
+
+                                        Behavior on contentY {
+                                            enabled: !libraryList.moving
+                                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                                        }
 
                                         // The default one-notch step feels slow in a
                                         // long library, so scroll a fixed amount.
@@ -1010,9 +1024,12 @@ ApplicationWindow {
                                                     event.accepted = false
                                                     return
                                                 }
-                                                const step = event.pixelDelta.y !== 0
-                                                             ? event.pixelDelta.y * 1.8
-                                                             : event.angleDelta.y / 120 * 140
+                                                // A wheel notch arrives as angleDelta=±120
+                                                // with a tiny pixelDelta; touchpad scroll is
+                                                // pixel deltas only. Prefer the notch count.
+                                                const step = Math.abs(event.angleDelta.y) >= 40
+                                                             ? event.angleDelta.y / 120 * 140
+                                                             : event.pixelDelta.y * 1.8
                                                 if (step === 0) {
                                                     // Leave horizontal touchpad gestures to the
                                                     // Flickable that scrolls the wide table.
@@ -1055,8 +1072,8 @@ ApplicationWindow {
                                             readonly property string dragTrackPath: path
 
                                             width: ListView.view.width
-                                            readonly property int albumHeaderHeight: 120
-                                            height: (albumHeader ? albumHeaderHeight : 0) + 42
+                                            readonly property int albumHeaderHeight: backend.libraryModel.albumHeaderHeight
+                                            height: (albumHeader ? albumHeaderHeight : 0) + backend.libraryModel.trackStripHeight
                                             radius: Math.min(4, theme.radius)
                                             color: libHover.hovered ? win.subtleHover : "transparent"
 
@@ -1240,7 +1257,7 @@ ApplicationWindow {
                                                 x: 0
                                                 y: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
                                                 width: parent.width
-                                                height: 42
+                                                height: backend.libraryModel.trackStripHeight
                                                 radius: Math.min(4, theme.radius)
                                                 color: (libDelegate.isCurrentRow || libDelegate.isSelectedRow)
                                                        ? theme.colors.selection : "transparent"
@@ -1252,7 +1269,7 @@ ApplicationWindow {
                                                 x: 0
                                                 y: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
                                                 width: parent.width
-                                                height: 42
+                                                height: backend.libraryModel.trackStripHeight
                                                 acceptedButtons: Qt.LeftButton
                                                 preventStealing: true
                                                 property real pressX: 0
@@ -1322,7 +1339,7 @@ ApplicationWindow {
                                                 x: 0
                                                 y: libDelegate.albumHeader ? libDelegate.albumHeaderHeight : 0
                                                 width: parent.width
-                                                height: 42
+                                                height: backend.libraryModel.trackStripHeight
                                                 Repeater {
                                                     model: libraryColumns
                                                     delegate: Label {
@@ -1387,6 +1404,8 @@ ApplicationWindow {
                                 size: Math.max(0.06, Math.min(1, libraryList.height
                                                                  / Math.max(1, libraryList.contentHeight)))
                                 onPositionChanged: {
+                                    if (!libraryScrollBar.pressed)
+                                        return
                                     const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
                                     libraryList.contentY = position * maxY
                                 }
@@ -2230,9 +2249,12 @@ ApplicationWindow {
                                 // (QTBUG-112394), so accept all device types.
                                 acceptedDevices: PointerDevice.AllDevices
                                 onWheel: function(event) {
-                                    const notches = event.pixelDelta.y !== 0
-                                                    ? event.pixelDelta.y / 400
-                                                    : event.angleDelta.y / 120
+                                    // A wheel notch arrives as angleDelta=±120 with a
+                                    // tiny pixelDelta (15); touchpad scroll is pixel
+                                    // deltas only. Prefer the notch count when present.
+                                    const notches = Math.abs(event.angleDelta.y) >= 40
+                                                    ? event.angleDelta.y / 120
+                                                    : event.pixelDelta.y / 15
                                     if (notches === 0) {
                                         event.accepted = false
                                         return

@@ -594,6 +594,21 @@ void LibraryModel::refilter() {
             m_filtered.append(i);
     }
     endResetModel();
+
+    // Exact pixel height of the library ListView content. The view only knows
+    // delegate heights for rows it has instantiated, so without this the
+    // bottom of a long list is unreachable by wheel/scrollbar.
+    qreal heightPx = 0;
+    for (int row = 0; row < m_filtered.size(); ++row) {
+        heightPx += trackStripHeight()
+                  + (albumHeaderAtRow(row) ? albumHeaderHeight() : 0);
+    }
+    if (!m_filtered.isEmpty())
+        heightPx += rowSpacing() * (m_filtered.size() - 1);
+    if (heightPx != m_contentHeightPx) {
+        m_contentHeightPx = heightPx;
+        emit contentHeightPxChanged();
+    }
     emit countsChanged();
 }
 

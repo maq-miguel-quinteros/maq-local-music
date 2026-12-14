@@ -80,6 +80,12 @@ class LibraryModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countsChanged)
     Q_PROPERTY(int filteredCount READ filteredCount NOTIFY countsChanged)
+    // Pixel metrics shared with Main.qml so the library ListView's cacheBuffer
+    // can cover the whole content and its contentHeight stays exact.
+    Q_PROPERTY(int trackStripHeight READ trackStripHeight CONSTANT)
+    Q_PROPERTY(int albumHeaderHeight READ albumHeaderHeight CONSTANT)
+    Q_PROPERTY(int rowSpacing READ rowSpacing CONSTANT)
+    Q_PROPERTY(qreal contentHeightPx READ contentHeightPx NOTIFY contentHeightPxChanged)
 
 public:
     enum Roles {
@@ -118,6 +124,10 @@ public:
 
     int totalCount() const { return m_allTracks.size(); }
     int filteredCount() const { return m_filtered.size(); }
+    int trackStripHeight() const { return 42; }
+    int albumHeaderHeight() const { return 120; }
+    int rowSpacing() const { return 2; }
+    qreal contentHeightPx() const { return m_contentHeightPx; }
     Track trackAt(int row) const;
     Q_INVOKABLE QString pathAtRow(int row) const;
     Q_INVOKABLE bool albumHeaderAtRow(int row) const;
@@ -131,6 +141,7 @@ public:
 
 signals:
     void countsChanged();
+    void contentHeightPxChanged();
 
 private:
     void refilter();
@@ -162,6 +173,7 @@ private:
     QList<int> m_filtered;
     QString m_folderFilter;
     QString m_searchQuery;
+    qreal m_contentHeightPx = 0;
 };
 
 class QueueModel : public QAbstractListModel {

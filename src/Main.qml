@@ -1001,7 +1001,9 @@ ApplicationWindow {
                                         // The default one-notch step feels slow in a
                                         // long library, so scroll a fixed amount.
                                         WheelHandler {
-                                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                            // Wayland reports every pointer as TouchPad
+                                            // (QTBUG-112394), so accept all device types.
+                                            acceptedDevices: PointerDevice.AllDevices
                                             onWheel: function(event) {
                                                 const maxY = Math.max(0, libraryList.contentHeight - libraryList.height)
                                                 if (maxY <= 0) {
@@ -2224,6 +2226,9 @@ ApplicationWindow {
 
                             // The wheel works anywhere on the VOL/slider/mute column.
                             WheelHandler {
+                                // Wayland reports every pointer as TouchPad
+                                // (QTBUG-112394), so accept all device types.
+                                acceptedDevices: PointerDevice.AllDevices
                                 onWheel: function(event) {
                                     const notches = event.pixelDelta.y !== 0
                                                     ? event.pixelDelta.y / 400

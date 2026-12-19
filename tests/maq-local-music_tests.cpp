@@ -1422,6 +1422,97 @@ private slots:
 
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void folderTreeKeyboardNavigation() {
+        // Music/Band/{AlbumA,AlbumB} plus leaf Music/Other.
+        QTemporaryDir dir;
+        const QString musicRoot = dir.path() + "/Music";
+        QVERIFY(QDir().mkpath(musicRoot + "/Band/AlbumA"));
+        QVERIFY(QDir().mkpath(musicRoot + "/Band/AlbumB"));
+        QVERIFY(QDir().mkpath(musicRoot + "/Other"));
+        QVERIFY(write(musicRoot + "/Band/AlbumA/t1.mp3", "a"));
+        QVERIFY(write(musicRoot + "/Band/AlbumB/t2.mp3", "b"));
+        QVERIFY(write(musicRoot + "/Other/t3.mp3", "c"));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
+                        false, fakeFfprobe(dir.path()));
+        QTRY_COMPARE(backend.totalTrackCount(), 3);
+        QTRY_VERIFY(!backend.scanning());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->setProperty("activePane", 0);
+
+        auto *folders = qobject_cast<FolderTreeModel *>(backend.folderModel());
+        QVERIFY(folders);
+        // Rows: All Music, Music, Band, Other (Band collapsed).
+        QTRY_COMPARE(folders->rowCount(), 4);
+
+        auto rowNamed = [&](const QString &name) {
+            for (int row = 0; row < folders->rowCount(); ++row) {
+                if (folders->data(folders->index(row), FolderTreeModel::NameRole).toString() == name)
+                    return row;
+            }
+            return -1;
+        };
+        const int bandRow = rowNamed(QStringLiteral("Band"));
+        const int otherRow = rowNamed(QStringLiteral("Other"));
+        QVERIFY(bandRow > 0);
+        QVERIFY(otherRow > bandRow);
+
+        backend.selectFolderRow(bandRow);
+        QTRY_COMPARE(folders->selectedRow(), bandRow);
+
+        // Right on a collapsed folder expands it, selection stays on it.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(folders->rowCount(), 6);
+        QCOMPARE(folders->selectedRow(), bandRow);
+        QVERIFY(folders->isExpandedAt(bandRow));
+
+        // Right again moves into the first child.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(folders->selectedRow(), bandRow + 1);
+        QCOMPARE(folders->data(folders->index(bandRow + 1), FolderTreeModel::NameRole)
+                     .toString(),
+                 QStringLiteral("AlbumA"));
+
+        // Right on a leaf does nothing.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::qWait(100);
+        QCOMPARE(folders->selectedRow(), bandRow + 1);
+
+        // Left on a leaf goes to the parent.
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(folders->selectedRow(), bandRow);
+
+        // Left on the expanded folder collapses it.
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(folders->rowCount(), 4);
+        QCOMPARE(folders->selectedRow(), bandRow);
+        QVERIFY(!folders->isExpandedAt(bandRow));
+
+        // Left again goes to the parent folder.
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(folders->selectedRow(), 1); // Music root row
+        QCOMPARE(folders->data(folders->index(1), FolderTreeModel::NameRole).toString(),
+                 QStringLiteral("Music"));
+
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(MaqLocalMusicTests)

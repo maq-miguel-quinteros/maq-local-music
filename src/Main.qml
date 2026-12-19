@@ -219,6 +219,37 @@ ApplicationWindow {
         }
     }
 
+    function folderGoRight() {
+        if (activePane !== 0 || folderList.currentIndex < 0 || folderList.currentIndex >= folderList.count)
+            return
+        const model = backend.folderModel
+        const row = folderList.currentIndex
+        if (!model.hasChildrenAt(row))
+            return
+        if (model.isExpandedAt(row)) {
+            folderList.currentIndex = row + 1
+            backend.selectFolderRow(row + 1)
+        } else {
+            backend.expandFolder(row)
+        }
+    }
+
+    function folderGoLeft() {
+        if (activePane !== 0 || folderList.currentIndex < 0 || folderList.currentIndex >= folderList.count)
+            return
+        const model = backend.folderModel
+        const row = folderList.currentIndex
+        if (model.hasChildrenAt(row) && model.isExpandedAt(row)) {
+            backend.collapseFolder(row)
+            return
+        }
+        const parent = model.parentRowAt(row)
+        if (parent >= 0) {
+            folderList.currentIndex = parent
+            backend.selectFolderRow(parent)
+        }
+    }
+
     function clearLibrarySelection() {
         librarySelection = {}
         librarySelectionAnchor = -1
@@ -403,8 +434,8 @@ ApplicationWindow {
     Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: win.moveSelection(1) }
     Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
     Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
-    Shortcut { sequence: "Right"; enabled: !win.typing && win.activePane === 0; onActivated: backend.expandFolder(folderList.currentIndex) }
-    Shortcut { sequence: "Left"; enabled: !win.typing && win.activePane === 0; onActivated: backend.collapseFolder(folderList.currentIndex) }
+    Shortcut { sequence: "Right"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoRight() }
+    Shortcut { sequence: "Left"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoLeft() }
     Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.activateSelection() }
     Shortcut { sequence: "A"; enabled: !win.typing; onActivated: win.enqueueSelection() }
     Shortcut { sequence: "Delete"; enabled: !win.typing && win.activePane === 2 && queueList.currentIndex >= 0; onActivated: backend.removeQueueRow(queueList.currentIndex) }

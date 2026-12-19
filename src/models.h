@@ -43,8 +43,9 @@ public:
 
     QString pathAt(int row) const;
     bool isRootAllAt(int row) const;
-    bool hasChildrenAt(int row) const;
-    bool isExpandedAt(int row) const;
+    Q_INVOKABLE bool hasChildrenAt(int row) const;
+    Q_INVOKABLE bool isExpandedAt(int row) const;
+    Q_INVOKABLE int parentRowAt(int row) const;
     int rowForPath(const QString &path) const;
 
 signals:

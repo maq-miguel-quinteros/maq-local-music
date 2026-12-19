@@ -321,6 +321,22 @@ bool FolderTreeModel::isExpandedAt(int row) const {
     return !node.children.isEmpty() && m_expandedPaths.contains(node.path);
 }
 
+int FolderTreeModel::parentRowAt(int row) const {
+    if (row < 0 || row >= m_visible.size())
+        return -1;
+    const int depth = m_nodes[m_visible[row].nodeIndex].depth;
+    if (depth <= 0)
+        return -1;
+    for (int r = row - 1; r >= 0; --r) {
+        const int d = m_nodes[m_visible[r].nodeIndex].depth;
+        if (d == depth - 1)
+            return r;
+        if (d < depth - 1)
+            return -1;
+    }
+    return -1;
+}
+
 int FolderTreeModel::rowForPath(const QString &path) const {
     const QString cleaned = path.isEmpty() ? QString() : cleanFolderPath(path);
     for (int i = 0; i < m_visible.size(); ++i) {

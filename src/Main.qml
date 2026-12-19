@@ -1994,23 +1994,25 @@ ApplicationWindow {
                             }
 
                             Label {
-                                objectName: "nowPlayingSubtitle"
+                                objectName: "nowPlayingArtist"
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignLeft
-                                text: {
-                                    if (!backend.hasCurrentTrack)
-                                        return qsTr("Select a track to play")
-                                    if (backend.currentArtist.length > 0 && backend.currentAlbum.length > 0)
-                                        return backend.currentArtist + " · " + backend.currentAlbum
-                                    if (backend.currentArtist.length > 0)
-                                        return backend.currentArtist
-                                    if (backend.currentAlbum.length > 0)
-                                        return backend.currentAlbum
-                                    return ""
-                                }
+                                text: backend.hasCurrentTrack ? backend.currentArtist : qsTr("Select a track to play")
                                 font.pixelSize: 12
                                 color: win.mutedColor
                                 elide: Text.ElideRight
+                                visible: text.length > 0
+                            }
+
+                            Label {
+                                objectName: "nowPlayingAlbum"
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                text: backend.currentAlbum
+                                font.pixelSize: 12
+                                color: win.mutedColor
+                                elide: Text.ElideRight
+                                visible: backend.hasCurrentTrack && text.length > 0
                             }
                         }
                     }

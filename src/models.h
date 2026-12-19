@@ -67,6 +67,7 @@ private:
 
     void rebuildVisible();
     void appendVisibleSubtree(int nodeIndex);
+    int visibleSubtreeSize(int nodeIndex) const;
 
     QList<TreeNode> m_nodes;
     QList<int> m_topNodes;

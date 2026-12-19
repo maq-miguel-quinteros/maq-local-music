@@ -224,6 +224,16 @@ void FolderTreeModel::appendVisibleSubtree(int nodeIndex) {
     }
 }
 
+int FolderTreeModel::visibleSubtreeSize(int nodeIndex) const {
+    int size = 1;
+    const TreeNode &node = m_nodes[nodeIndex];
+    if (!node.children.isEmpty() && m_expandedPaths.contains(node.path)) {
+        for (int childIdx : node.children)
+            size += visibleSubtreeSize(childIdx);
+    }
+    return size;
+}
+
 void FolderTreeModel::setSelectedPath(const QString &path) {
     const QString cleaned = path.isEmpty() ? QString() : cleanFolderPath(path);
     if (m_selectedPath == cleaned)
@@ -253,26 +263,36 @@ void FolderTreeModel::toggleExpand(int row) {
 void FolderTreeModel::expand(int row) {
     if (row < 0 || row >= m_visible.size())
         return;
-    const TreeNode &node = m_nodes[m_visible[row].nodeIndex];
+    const int nodeIndex = m_visible[row].nodeIndex;
+    const TreeNode &node = m_nodes[nodeIndex];
     if (node.children.isEmpty() || m_expandedPaths.contains(node.path))
         return;
-    beginResetModel();
     m_expandedPaths.insert(node.path);
+    int insertCount = 0;
+    for (int childIdx : node.children)
+        insertCount += visibleSubtreeSize(childIdx);
+    beginInsertRows(QModelIndex(), row + 1, row + insertCount);
     rebuildVisible();
-    endResetModel();
+    endInsertRows();
+    emit dataChanged(index(row), index(row), {ExpandedRole});
     emit selectionChanged();
 }
 
 void FolderTreeModel::collapse(int row) {
     if (row < 0 || row >= m_visible.size())
         return;
-    const TreeNode &node = m_nodes[m_visible[row].nodeIndex];
+    const int nodeIndex = m_visible[row].nodeIndex;
+    const TreeNode &node = m_nodes[nodeIndex];
     if (node.children.isEmpty() || !m_expandedPaths.contains(node.path))
         return;
-    beginResetModel();
+    int removeCount = 0;
+    for (int childIdx : node.children)
+        removeCount += visibleSubtreeSize(childIdx);
+    beginRemoveRows(QModelIndex(), row + 1, row + removeCount);
     m_expandedPaths.remove(node.path);
     rebuildVisible();
-    endResetModel();
+    endRemoveRows();
+    emit dataChanged(index(row), index(row), {ExpandedRole});
     emit selectionChanged();
 }
 

@@ -1329,6 +1329,99 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void folderExpandKeepsChildrenInView() {
+        // Deep tree so the folder list is taller than its pane: 10 artists
+        // with 5 album folders each -> ~62 rows once expanded.
+        QTemporaryDir dir;
+        const QString musicRoot = dir.path() + "/Music";
+        for (int a = 0; a < 10; ++a) {
+            for (int b = 0; b < 5; ++b) {
+                const QString album = QStringLiteral("%1/Artist%2/Album%3")
+                                          .arg(musicRoot).arg(a).arg(b);
+                QVERIFY(QDir().mkpath(album));
+                QVERIFY(write(album + "/track.mp3", "x"));
+            }
+        }
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
+                        false, fakeFfprobe(dir.path()));
+        QTRY_COMPARE(backend.totalTrackCount(), 50);
+        QTRY_VERIFY(!backend.scanning());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *folders = qobject_cast<FolderTreeModel *>(backend.folderModel());
+        QVERIFY(folders);
+
+        // Expand everything so the list is scrollable.
+        for (int row = 0; row < folders->rowCount(); ++row) {
+            if (folders->hasChildrenAt(row) && !folders->isExpandedAt(row))
+                backend.expandFolder(row);
+        }
+        QTRY_VERIFY(folders->rowCount() > 40);
+
+        auto *folderList = item(window->contentItem(), "folderList");
+        QVERIFY(folderList);
+        QTRY_VERIFY(folderList->property("contentHeight").toReal()
+                   > folderList->property("height").toReal() + 100);
+
+        // Collapse Artist3 (find its row by name) so it can be re-expanded,
+        // then park it near the top of the viewport.
+        int artistRow = -1;
+        for (int row = 0; row < folders->rowCount(); ++row) {
+            if (folders->data(folders->index(row), FolderTreeModel::NameRole).toString()
+                == QStringLiteral("Artist3")) {
+                artistRow = row;
+                break;
+            }
+        }
+        QVERIFY(artistRow > 0);
+        backend.collapseFolder(artistRow);
+        QTRY_VERIFY(folders->rowCount() < 62);
+
+        // Position the collapsed artist near the top of the visible area.
+        // Rows are 36px + 2px spacing apart.
+        const qreal rowPitch = 38.0;
+        folderList->setProperty("contentY", artistRow * rowPitch);
+        QTest::qWait(100);
+
+        // Same sequence the arrow MouseArea runs.
+        backend.selectFolderRow(artistRow);
+        backend.toggleFolderExpanded(artistRow);
+        QTest::qWait(600); // let any scroll animation settle
+
+        const qreal contentY = folderList->property("contentY").toReal();
+        const qreal viewH = folderList->property("height").toReal();
+        const qreal parentTop = artistRow * rowPitch;
+        const qreal firstChildTop = (artistRow + 1) * rowPitch;
+        qDebug() << "FOLDERTEST contentY" << contentY << "viewH" << viewH
+                 << "parentTop" << parentTop << "childTop" << firstChildTop
+                 << "count" << folders->rowCount();
+
+        // The expanded parent and its first children must be inside the view.
+        QVERIFY2(contentY <= parentTop + 36,
+                 qPrintable(QString("contentY %1 hides parent at %2")
+                                .arg(contentY).arg(parentTop)));
+        QVERIFY2(contentY + viewH > firstChildTop,
+                 qPrintable(QString("contentY %1 + viewH %2 ends before child at %3")
+                                .arg(contentY).arg(viewH).arg(firstChildTop)));
+
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(MaqLocalMusicTests)

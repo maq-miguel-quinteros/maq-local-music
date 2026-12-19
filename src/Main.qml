@@ -658,6 +658,7 @@ ApplicationWindow {
                                                 enabled: folderDelegate.hasChildren
                                                 onClicked: {
                                                     win.activePane = 0
+                                                    backend.selectFolderRow(folderDelegate.index)
                                                     backend.toggleFolderExpanded(folderDelegate.index)
                                                 }
                                             }

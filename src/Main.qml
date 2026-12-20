@@ -209,16 +209,59 @@ ApplicationWindow {
         folderList.currentIndex = Math.max(0, Math.min(folderList.count - 1, base + delta))
     }
 
-    function moveLibraryCursor(delta) {
+    function setLibraryCursor(row) {
         if (libraryList.count <= 0)
             return
-        const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
-        libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, base + delta))
-        // Plain arrows collapse the multi-selection to the new row.
+        libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, row))
+        // Plain moves collapse the multi-selection to the new row.
         const single = {}
         single[libraryList.currentIndex] = true
         librarySelection = single
         librarySelectionAnchor = libraryList.currentIndex
+    }
+
+    function moveLibraryCursor(delta) {
+        if (libraryList.count <= 0)
+            return
+        const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
+        setLibraryCursor(base + delta)
+    }
+
+    // PageUp/PageDown walk album boundaries: PageDown lands on the last
+    // track of the current album, then on the first track of the next one,
+    // alternating; PageUp mirrors it backwards.
+    function libraryPageDown() {
+        if (libraryList.count <= 0)
+            return
+        const model = backend.libraryModel
+        const row = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
+        const last = model.albumLastRowFor(row)
+        if (row === last && last + 1 < libraryList.count) {
+            setLibraryCursor(last + 1)
+            return
+        }
+        setLibraryCursor(last)
+    }
+
+    function libraryPageUp() {
+        if (libraryList.count <= 0)
+            return
+        const model = backend.libraryModel
+        const row = libraryList.currentIndex < 0 ? libraryList.count - 1 : libraryList.currentIndex
+        const first = model.albumFirstRowFor(row)
+        if (row === first && first > 0) {
+            setLibraryCursor(first - 1)
+            return
+        }
+        setLibraryCursor(first)
+    }
+
+    function libraryJumpHome() {
+        setLibraryCursor(0)
+    }
+
+    function libraryJumpEnd() {
+        setLibraryCursor(libraryList.count - 1)
     }
 
     function moveQueueCursor(delta) {
@@ -518,6 +561,10 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
     Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibrarySelection() } }
     Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: { win.activePane = 1; if (libraryList.currentIndex >= 0) backend.dequeueLibraryRow(libraryList.currentIndex) } }
+    Shortcut { sequence: "PgDown"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageDown() } }
+    Shortcut { sequence: "PgUp"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageUp() } }
+    Shortcut { sequence: "Home"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpHome() } }
+    Shortcut { sequence: "End"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpEnd() } }
     Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.activateSelection() }
     Shortcut { sequence: "E"; enabled: !win.typing && win.activePane === 0; onActivated: win.commitFolderCursor() }
     Shortcut { sequence: "Delete"; enabled: !win.typing && win.activePane === 2 && queueList.currentIndex >= 0; onActivated: backend.removeQueueRow(queueList.currentIndex) }
@@ -543,6 +590,17 @@ ApplicationWindow {
     Connections {
         target: backend
         function onLibraryChanged() { win.clearLibrarySelection() }
+    }
+
+    // Tracks appended at the end of the queue scroll into view; inserts at
+    // an arbitrary row (drag & drop reorder) leave the scroll alone.
+    Connections {
+        target: backend.queueModel
+        function onRowsInserted(parent, first, last) {
+            const inserted = last - first + 1
+            if (first === backend.queueModel.count - inserted)
+                queueList.positionViewAtEnd()
+        }
     }
 
     Item {
@@ -2644,6 +2702,8 @@ ApplicationWindow {
                     { keys: "Shift+Up / Down", action: qsTr("Extend library selection") },
                     { keys: "Up / Down", action: qsTr("Move library selection") },
                     { keys: "Left / Right", action: qsTr("Library: remove from queue / add to queue") },
+                    { keys: "PageUp / PageDown", action: qsTr("Library: jump to album start/end") },
+                    { keys: "Home / End", action: qsTr("Library: first/last track") },
                     { keys: "Return", action: qsTr("Play selected folder, track, or queue item") },
                     { keys: "Numpad 8/2/5/4/6", action: qsTr("Queue: move selection; 4/6 reorder") },
                     { keys: "Numpad Enter", action: qsTr("Play queue item") },

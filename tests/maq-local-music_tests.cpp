@@ -1628,6 +1628,102 @@ private slots:
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void libraryPageNavigationAndQueueScroll() {
+        QTemporaryDir dir;
+        const QString musicRoot = dir.path() + "/Music";
+        QVERIFY(QDir().mkpath(musicRoot + "/Alpha"));
+        QVERIFY(QDir().mkpath(musicRoot + "/Beta"));
+        // fakeFfprobe tags *Ocean* files as album "Deep Blue" and the rest
+        // as "Midnight", so the two folders become two album groups.
+        QVERIFY(write(musicRoot + "/Alpha/01 - Ocean One.mp3", "a"));
+        QVERIFY(write(musicRoot + "/Alpha/02 - Ocean Two.mp3", "b"));
+        QVERIFY(write(musicRoot + "/Beta/01 - Night.mp3", "c"));
+        QVERIFY(write(musicRoot + "/Beta/02 - Other.mp3", "d"));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
+                        false, fakeFfprobe(dir.path()));
+        QTRY_COMPARE(backend.totalTrackCount(), 4);
+        QTRY_VERIFY(!backend.scanning());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto *library = qobject_cast<LibraryModel *>(backend.libraryModel());
+        QVERIFY(library);
+        QTRY_COMPARE(library->rowCount(), 4);
+        auto *libraryList = item(window->contentItem(), "libraryList");
+        QVERIFY(libraryList);
+        const auto current = [&] { return libraryList->property("currentIndex").toInt(); };
+
+        // Album group boundaries from the model itself.
+        int firstGroupLast = -1, secondGroupFirst = -1;
+        for (int row = 0; row < 4; ++row) {
+            if (library->albumHeaderAtRow(row) && secondGroupFirst < 0 && row > 0)
+                secondGroupFirst = row;
+        }
+        QVERIFY(secondGroupFirst > 0);
+        firstGroupLast = secondGroupFirst - 1;
+
+        libraryList->setProperty("currentIndex", 0);
+        // PageDown: last track of the current album, then first of the next.
+        QMetaObject::invokeMethod(window, "libraryPageDown");
+        QTRY_COMPARE(current(), firstGroupLast);
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QTRY_COMPARE(current(), secondGroupFirst);
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QTRY_COMPARE(current(), 3);
+        // Already at the last album's end: stays put.
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QTest::qWait(100);
+        QCOMPARE(current(), 3);
+
+        // PageUp mirrors it: first of current album, then last of previous.
+        QTest::keyClick(window, Qt::Key_PageUp);
+        QTRY_COMPARE(current(), secondGroupFirst);
+        QTest::keyClick(window, Qt::Key_PageUp);
+        QTRY_COMPARE(current(), firstGroupLast);
+        QTest::keyClick(window, Qt::Key_PageUp);
+        QTRY_COMPARE(current(), 0);
+        QTest::keyClick(window, Qt::Key_PageUp);
+        QTest::qWait(100);
+        QCOMPARE(current(), 0);
+
+        // Home/End jump to the library extremes.
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_COMPARE(current(), 3);
+        QTest::keyClick(window, Qt::Key_Home);
+        QTRY_COMPARE(current(), 0);
+
+        // Appending enough tracks to overflow the queue scrolls it to the
+        // last row (or fits entirely, in which case there is nothing to do).
+        auto *queue = qobject_cast<QueueModel *>(backend.queueModel());
+        QVERIFY(queue);
+        auto *queueList = item(window->contentItem(), "queueList");
+        QVERIFY(queueList);
+        for (int i = 0; i < 4; ++i)
+            backend.enqueueAllFiltered();
+        QTRY_COMPARE(backend.queueCount(), 16);
+        QTRY_VERIFY(queueList->property("contentY").toReal() > 0
+                    || queueList->property("contentHeight").toReal()
+                           <= queueList->property("height").toReal());
+
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(MaqLocalMusicTests)

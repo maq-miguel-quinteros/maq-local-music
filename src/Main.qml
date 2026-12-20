@@ -209,7 +209,7 @@ ApplicationWindow {
         folderList.currentIndex = Math.max(0, Math.min(folderList.count - 1, base + delta))
     }
 
-    function setLibraryCursor(row) {
+    function setLibraryCursor(row, revealMode) {
         if (libraryList.count <= 0)
             return
         libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, row))
@@ -218,6 +218,14 @@ ApplicationWindow {
         single[libraryList.currentIndex] = true
         librarySelection = single
         librarySelectionAnchor = libraryList.currentIndex
+        // Big jumps reveal the target explicitly: the ListView's own
+        // follow-the-cursor only guarantees bare visibility, which left
+        // album-boundary landings at the viewport edge.
+        if (revealMode !== undefined) {
+            Qt.callLater(function() {
+                libraryList.positionViewAtIndex(libraryList.currentIndex, revealMode)
+            })
+        }
     }
 
     function moveLibraryCursor(delta) {
@@ -229,7 +237,9 @@ ApplicationWindow {
 
     // PageUp/PageDown walk album boundaries: PageDown lands on the last
     // track of the current album, then on the first track of the next one,
-    // alternating; PageUp mirrors it backwards.
+    // alternating; PageUp mirrors it backwards. Boundary landings reveal
+    // the album they entered: first track at the top, last track at the
+    // bottom, so the rest of the album stays in view.
     function libraryPageDown() {
         if (libraryList.count <= 0)
             return
@@ -237,10 +247,10 @@ ApplicationWindow {
         const row = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
         const last = model.albumLastRowFor(row)
         if (row === last && last + 1 < libraryList.count) {
-            setLibraryCursor(last + 1)
+            setLibraryCursor(last + 1, ListView.Beginning)
             return
         }
-        setLibraryCursor(last)
+        setLibraryCursor(last, ListView.End)
     }
 
     function libraryPageUp() {
@@ -250,18 +260,18 @@ ApplicationWindow {
         const row = libraryList.currentIndex < 0 ? libraryList.count - 1 : libraryList.currentIndex
         const first = model.albumFirstRowFor(row)
         if (row === first && first > 0) {
-            setLibraryCursor(first - 1)
+            setLibraryCursor(first - 1, ListView.End)
             return
         }
-        setLibraryCursor(first)
+        setLibraryCursor(first, ListView.Beginning)
     }
 
     function libraryJumpHome() {
-        setLibraryCursor(0)
+        setLibraryCursor(0, ListView.Beginning)
     }
 
     function libraryJumpEnd() {
-        setLibraryCursor(libraryList.count - 1)
+        setLibraryCursor(libraryList.count - 1, ListView.End)
     }
 
     function moveQueueCursor(delta) {

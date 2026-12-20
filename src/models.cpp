@@ -720,24 +720,25 @@ int LibraryModel::albumLastRowFor(int row) const {
     return last;
 }
 
-QVariantList LibraryModel::artistRowsForRow(int row) const {
-    // Every filtered row whose album artist matches the cursor row's, in
-    // library order: whole albums, oldest year first, as displayed.
-    QVariantList rows;
+QVariantList LibraryModel::artistPathsForRow(int row) const {
+    // Every track whose album artist matches the cursor row's, across all
+    // folders and regardless of the active filter, in global library order:
+    // whole albums grouped by folder, oldest year first, as displayed.
+    QVariantList paths;
     if (row < 0 || row >= m_filtered.size())
-        return rows;
+        return paths;
     const auto artistOf = [](const Track &t) {
         const QString name = albumArtistName(t);
         return name.isEmpty() ? t.artist.trimmed() : name.trimmed();
     };
-    const QString artist = artistOf(m_allTracks[m_filtered[row]]);
+    const QString artist = artistOf(trackAt(row));
     if (artist.isEmpty())
-        return rows;
-    for (int i = 0; i < m_filtered.size(); ++i) {
-        if (artistOf(m_allTracks[m_filtered[i]]).compare(artist, Qt::CaseInsensitive) == 0)
-            rows.append(i);
+        return paths;
+    for (const Track &t : m_allTracks) {
+        if (artistOf(t).compare(artist, Qt::CaseInsensitive) == 0)
+            paths.append(t.path);
     }
-    return rows;
+    return paths;
 }
 
 Track LibraryModel::trackForPath(const QString &path) const {

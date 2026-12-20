@@ -382,22 +382,24 @@ ApplicationWindow {
         return rows
     }
 
-    function enqueueLibraryRows(rows) {
-        if (rows.length === 0)
+    function enqueueLibraryPaths(paths) {
+        if (paths.length === 0)
             return
         const freshPaths = []
         const libColors = {}
         const queueColors = {}
-        for (const row of rows) {
-            const path = backend.libraryModel.pathAtRow(row)
+        for (const path of paths) {
             if (path.length === 0)
                 continue
+            const row = backend.libraryModel.rowForPath(path)
             const queued = backend.queueRowForPath(path)
             if (queued >= 0) {
-                libColors[row] = "#FFD54F"
+                if (row >= 0)
+                    libColors[row] = "#FFD54F"
                 queueColors[queued] = "#FFD54F"
             } else {
-                libColors[row] = "#66BB6A"
+                if (row >= 0)
+                    libColors[row] = "#66BB6A"
                 freshPaths.push(path)
             }
         }
@@ -412,6 +414,13 @@ ApplicationWindow {
         flashTimer.restart()
     }
 
+    function enqueueLibraryRows(rows) {
+        const paths = []
+        for (const row of rows)
+            paths.push(backend.libraryModel.pathAtRow(row))
+        enqueueLibraryPaths(paths)
+    }
+
     function enqueueLibrarySelection() {
         enqueueLibraryRows(libraryRowsForSelection())
     }
@@ -424,11 +433,7 @@ ApplicationWindow {
         const row = libraryList.currentIndex
         if (row < 0)
             return
-        const artistRows = backend.libraryModel.artistRowsForRow(row)
-        const rows = []
-        for (const r of artistRows)
-            rows.push(Number(r))
-        enqueueLibraryRows(rows)
+        enqueueLibraryPaths(backend.libraryModel.artistPathsForRow(row))
     }
 
     function mergeFlash(mapName, colors) {

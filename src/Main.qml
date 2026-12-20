@@ -396,28 +396,41 @@ ApplicationWindow {
             queueFlash = next
     }
 
-    function dequeueLibraryCursor() {
-        const row = libraryList.currentIndex
-        if (row < 0 || row >= libraryList.count)
+    function dequeueLibrarySelection() {
+        // Rows involved: the multi-selection, or the cursor row.
+        const rows = []
+        for (const key in librarySelection)
+            rows.push(Number(key))
+        if (rows.length === 0 && libraryList.currentIndex >= 0)
+            rows.push(libraryList.currentIndex)
+        if (rows.length === 0)
             return
-        const path = backend.libraryModel.pathAtRow(row)
-        if (path.length === 0)
-            return
-        const queued = backend.queueRowForPath(path)
-        if (queued < 0) {
-            mergeFlash("libraryFlash", { [row]: "#FFD54F" })
-            flashTimer.restart()
-            return
+        rows.sort((a, b) => a - b)
+
+        const libColors = {}
+        const queueColors = {}
+        const deadline = Date.now() + 1000
+        for (const row of rows) {
+            const path = backend.libraryModel.pathAtRow(row)
+            if (path.length === 0)
+                continue
+            const queued = backend.queueRowForPath(path)
+            if (queued < 0) {
+                libColors[row] = "#FFD54F"
+            } else {
+                libColors[row] = "#EF5350"
+                queueColors[queued] = "#EF5350"
+                // The removal waits for the red flash to be seen.
+                const next = {}
+                for (const key in pendingDequeues)
+                    next[key] = pendingDequeues[key]
+                next[path] = deadline
+                pendingDequeues = next
+            }
         }
-        mergeFlash("libraryFlash", { [row]: "#EF5350" })
-        mergeFlash("queueFlash", { [queued]: "#EF5350" })
+        mergeFlash("libraryFlash", libColors)
+        mergeFlash("queueFlash", queueColors)
         flashTimer.restart()
-        // The removal waits for the red flash to be seen.
-        const next = {}
-        for (const key in pendingDequeues)
-            next[key] = pendingDequeues[key]
-        next[path] = Date.now() + 1000
-        pendingDequeues = next
     }
 
     function flushDequeuers() {
@@ -467,7 +480,7 @@ ApplicationWindow {
         if (action === 9) { enqueueSelection(); return }
         if (action === 10) {
             if (activePane === 1)
-                dequeueLibraryCursor()
+                dequeueLibrarySelection()
             else if (activePane === 2 && queueList.currentIndex >= 0)
                 backend.removeQueueRow(queueList.currentIndex)
             return
@@ -680,7 +693,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
     Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
     Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibrarySelection() } }
-    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: { win.activePane = 1; win.dequeueLibraryCursor() } }
+    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: { win.activePane = 1; win.dequeueLibrarySelection() } }
     Shortcut { sequence: "PgDown"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageDown() } }
     Shortcut { sequence: "PgUp"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageUp() } }
     Shortcut { sequence: "Home"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpHome() } }

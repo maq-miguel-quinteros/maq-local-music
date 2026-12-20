@@ -803,6 +803,10 @@ private slots:
         QTRY_COMPARE(backend.totalTrackCount(), 2);
         QTRY_VERIFY(!backend.scanning());
 
+        // Same routing main.cpp installs: the filter also owns "/".
+        NumpadFilter numpad;
+        qApp->installEventFilter(&numpad);
+
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -819,6 +823,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
+        numpad.setRoot(window);
 
         // Space starts playing the library
         QTest::keyClick(window, Qt::Key_Space);
@@ -1080,6 +1085,7 @@ private slots:
         QCOMPARE(backend.currentPath(), firstAlbumTrack);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }
 
@@ -1728,6 +1734,17 @@ private slots:
         QTest::keyClick(window, Qt::Key_Asterisk, Qt::KeypadModifier);
         QTRY_COMPARE(backend.queueCount(), 3);
         QCOMPARE(queueModel->trackAt(2).path, libModel->trackAt(0).path);
+
+        // Numpad / dequeues every queued track of the cursor's artist,
+        // leaving other artists alone. Solaris goes first, then Luna.
+        QTest::keyClick(window, Qt::Key_Slash, Qt::KeypadModifier);
+        QTest::qWait(1600);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queueModel->trackAt(0).path, libModel->trackAt(1).path);
+        libList->setProperty("currentIndex", 1);
+        QTest::keyClick(window, Qt::Key_Slash, Qt::KeypadModifier);
+        QTest::qWait(1600);
+        QTRY_COMPARE(backend.queueCount(), 0);
 
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);

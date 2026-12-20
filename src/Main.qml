@@ -436,6 +436,15 @@ ApplicationWindow {
         enqueueLibraryPaths(backend.libraryModel.artistPathsForRow(row))
     }
 
+    function dequeueLibraryArtist() {
+        // Numpad /: pull every queued track of the library cursor's artist,
+        // leaving other artists in place.
+        const row = libraryList.currentIndex
+        if (row < 0)
+            return
+        dequeueLibraryPaths(backend.libraryModel.artistPathsForRow(row))
+    }
+
     function mergeFlash(mapName, colors) {
         const current = mapName === "libraryFlash" ? libraryFlash : queueFlash
         const next = {}
@@ -449,34 +458,43 @@ ApplicationWindow {
             queueFlash = next
     }
 
-    function dequeueLibraryRows(rows) {
-        if (rows.length === 0)
+    function dequeueLibraryPaths(paths) {
+        if (paths.length === 0)
             return
         const libColors = {}
         const queueColors = {}
+        const next = {}
+        for (const key in pendingDequeues)
+            next[key] = pendingDequeues[key]
         const deadline = Date.now() + 1000
-        for (const row of rows) {
-            const path = backend.libraryModel.pathAtRow(row)
+        for (const path of paths) {
             if (path.length === 0)
                 continue
+            const row = backend.libraryModel.rowForPath(path)
             const queuedRows = backend.queueRowsForPath(path)
             if (queuedRows.length === 0) {
-                libColors[row] = "#FFD54F"
+                if (row >= 0)
+                    libColors[row] = "#FFD54F"
             } else {
-                libColors[row] = "#EF5350"
+                if (row >= 0)
+                    libColors[row] = "#EF5350"
                 for (const queued of queuedRows)
                     queueColors[queued] = "#EF5350"
                 // The removal waits for the red flash to be seen.
-                const next = {}
-                for (const key in pendingDequeues)
-                    next[key] = pendingDequeues[key]
                 next[path] = deadline
-                pendingDequeues = next
             }
         }
+        pendingDequeues = next
         mergeFlash("libraryFlash", libColors)
         mergeFlash("queueFlash", queueColors)
         flashTimer.restart()
+    }
+
+    function dequeueLibraryRows(rows) {
+        const paths = []
+        for (const row of rows)
+            paths.push(backend.libraryModel.pathAtRow(row))
+        dequeueLibraryPaths(paths)
     }
 
     function dequeueLibrarySelection() {
@@ -541,6 +559,13 @@ ApplicationWindow {
             queueList.currentIndex = edge < 0 ? 0 : queueList.count - 1
     }
 
+    // NumpadFilter routes top-row "/" here (the Shortcut was removed because
+    // it also claimed the keypad "/", which dequeues the cursor's artist).
+    function focusSearch() {
+        if (!typing)
+            searchField.forceActiveFocus()
+    }
+
     // NumpadFilter asks this before eating a keypad key, so digits still
     // reach the search field while typing.
     function numpadBlocked() {
@@ -569,6 +594,7 @@ ApplicationWindow {
         }
         if (action === 21) { backend.toggleMute(); return }
         if (action === 22) { enqueueLibraryArtist(); return }
+        if (action === 23) { dequeueLibraryArtist(); return }
         if (action === 9) {
             // In the queue pane '+' duplicates the current row; elsewhere it
             // enqueues the library selection as before.
@@ -780,7 +806,8 @@ ApplicationWindow {
     // navigation; shuffle stays reachable from the transport buttons.
     Shortcut { sequence: "L"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
     Shortcut { sequence: "M"; enabled: !win.typing; onActivated: backend.toggleMute() }
-    Shortcut { sequence: "/"; enabled: !win.typing; onActivated: searchField.forceActiveFocus() }
+    // "/" lives in NumpadFilter: top row focuses search, keypad dequeues
+    // the cursor's artist — a Shortcut cannot tell them apart.
     Shortcut { sequence: "Ctrl+F"; onActivated: searchField.forceActiveFocus() }
     Shortcut { sequence: "O"; enabled: !win.typing; onActivated: backend.chooseMusicFolder() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseMusicFolder() }

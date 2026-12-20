@@ -18,7 +18,7 @@
 //   deliver it as keypad Period when NumLock is on)
 //   18=completeAlbum (keypad Insert; some keyboards deliver it as keypad 0)
 //   19/20=volume up/down (keypad 9/7) 21=mute toggle (keypad 8)
-//   22=enqueue artist (keypad *)
+//   22=enqueue artist (keypad *) 23=dequeue artist (keypad /)
 // Keypad 5 moves up (like 8 did before it became mute); keypad Enter
 // activates.
 class NumpadFilter : public QObject {
@@ -48,6 +48,7 @@ public:
         case Qt::Key_9: return 19;
         case Qt::Key_Asterisk:
         case Qt::Key_multiply: return 22;
+        case Qt::Key_Slash: return 23;
         case Qt::Key_Plus: return 9;
         case Qt::Key_Minus: return 10;
         case Qt::Key_0:
@@ -68,16 +69,36 @@ public:
 
     bool eventFilter(QObject *watched, QEvent *event) override {
         Q_UNUSED(watched)
-        if (!m_root || event->type() != QEvent::KeyPress)
+        if (!m_root)
+            return false;
+        if (event->type() == QEvent::ShortcutOverride) {
+            // Keep QShortcutMap from claiming keypad keys we route ourselves.
+            // Accepting the override tells the shortcut map to skip this key.
+            auto *key = static_cast<QKeyEvent *>(event);
+            const bool keypad = key->modifiers() & Qt::KeypadModifier;
+            if (keypad && actionFor(key->key(), keypad) >= 0 && !blocked())
+                key->accept();
+            return false;
+        }
+        if (event->type() != QEvent::KeyPress)
             return false;
         auto *key = static_cast<QKeyEvent *>(event);
         const bool keypad = key->modifiers() & Qt::KeypadModifier;
         const int action = actionFor(key->key(), keypad);
-        if (action < 0 || blocked())
+        if (blocked())
             return false;
-        QMetaObject::invokeMethod(m_root, "numpadAction",
-                                  Q_ARG(QVariant, QVariant(action)));
-        return true;
+        if (action >= 0) {
+            QMetaObject::invokeMethod(m_root, "numpadAction",
+                                      Q_ARG(QVariant, QVariant(action)));
+            return true;
+        }
+        // Top-row "/" focuses the search field; the QML Shortcut was removed
+        // because it also claimed the keypad "/".
+        if (!keypad && key->key() == Qt::Key_Slash) {
+            QMetaObject::invokeMethod(m_root, "focusSearch");
+            return true;
+        }
+        return false;
     }
 
 private:

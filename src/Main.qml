@@ -502,6 +502,7 @@ ApplicationWindow {
         if (action === 11) { activePane = 0; return }
         if (action === 12) { activePane = 1; return }
         if (action === 13) { activePane = 2; return }
+        if (action === 16) { return }
         if (action === 9) { enqueueSelection(); return }
         if (action === 10) {
             if (activePane === 1)
@@ -521,10 +522,6 @@ ApplicationWindow {
         } else if (action === 2) {
             moveQueueSelection(-1)
         } else if (action === 3) {
-            moveQueueSelection(1)
-        } else if (action === 14) {
-            moveQueueSelection(-1)
-        } else if (action === 15) {
             moveQueueSelection(1)
         } else if (action === 5) {
             moveQueueCursor(-10)

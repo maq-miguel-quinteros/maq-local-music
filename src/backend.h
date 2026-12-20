@@ -135,6 +135,7 @@ public:
     Q_INVOKABLE void enqueueLibraryRow(int row);
     Q_INVOKABLE void dequeueLibraryRow(int row);
     Q_INVOKABLE int queueRowForPath(const QString &path) const;
+    Q_INVOKABLE QVariantList queueRowsForPath(const QString &path) const;
     Q_INVOKABLE void dequeueTrackPath(const QString &path);
     Q_INVOKABLE void enqueueTrackPath(const QString &path);
     Q_INVOKABLE void enqueueTrackAtQueuePosition(const QString &path, int queuePosition);
@@ -147,6 +148,7 @@ public:
 
     Q_INVOKABLE void playQueueRow(int row);
     Q_INVOKABLE void removeQueueRow(int row);
+    Q_INVOKABLE void duplicateQueueRow(int row);
     Q_INVOKABLE void moveQueueRow(int from, int to);
     Q_INVOKABLE void clearQueue();
 

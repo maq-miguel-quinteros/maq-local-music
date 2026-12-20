@@ -1642,6 +1642,28 @@ private slots:
         QCOMPARE(queueModel->trackAt(1).path, path0);
         QCOMPARE(queueModel->trackAt(0).path, path1);
 
+        // Numpad + duplicates the queue row right after it; - removes that
+        // instance again.
+        const int countBeforeDup = backend.queueCount();
+        QTest::keyClick(window, Qt::Key_Plus, Qt::KeypadModifier);
+        QTRY_COMPARE(backend.queueCount(), countBeforeDup + 1);
+        QCOMPARE(queueModel->trackAt(2).path, path0);
+        QTest::keyClick(window, Qt::Key_Minus, Qt::KeypadModifier);
+        QTRY_COMPARE(backend.queueCount(), countBeforeDup);
+
+        // Library dequeue removes every queue instance of the track.
+        auto *libModel = qobject_cast<LibraryModel *>(backend.libraryModel());
+        QVERIFY(libModel);
+        backend.enqueueLibraryRow(0);
+        backend.enqueueLibraryRow(0);
+        window->setProperty("activePane", 1);
+        auto *libList = item(window->contentItem(), "libraryList");
+        QVERIFY(libList);
+        libList->setProperty("currentIndex", 0);
+        QMetaObject::invokeMethod(window, "dequeueLibrarySelection");
+        QTest::qWait(1600);
+        QCOMPARE(backend.queueRowForPath(libModel->trackAt(0).path), -1);
+
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }

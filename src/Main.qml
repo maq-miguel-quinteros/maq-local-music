@@ -431,12 +431,13 @@ ApplicationWindow {
             const path = backend.libraryModel.pathAtRow(row)
             if (path.length === 0)
                 continue
-            const queued = backend.queueRowForPath(path)
-            if (queued < 0) {
+            const queuedRows = backend.queueRowsForPath(path)
+            if (queuedRows.length === 0) {
                 libColors[row] = "#FFD54F"
             } else {
                 libColors[row] = "#EF5350"
-                queueColors[queued] = "#EF5350"
+                for (const queued of queuedRows)
+                    queueColors[queued] = "#EF5350"
                 // The removal waits for the red flash to be seen.
                 const next = {}
                 for (const key in pendingDequeues)
@@ -503,7 +504,19 @@ ApplicationWindow {
         if (action === 12) { activePane = 1; return }
         if (action === 13) { activePane = 2; return }
         if (action === 16) { return }
-        if (action === 9) { enqueueSelection(); return }
+        if (action === 9) {
+            // In the queue pane '+' duplicates the current row; elsewhere it
+            // enqueues the library selection as before.
+            if (activePane === 2 && queueList.currentIndex >= 0) {
+                const row = queueList.currentIndex
+                backend.duplicateQueueRow(row)
+                mergeFlash("queueFlash", { [row + 1]: "#66BB6A" })
+                flashTimer.restart()
+            } else {
+                enqueueSelection()
+            }
+            return
+        }
         if (action === 10) {
             if (activePane === 1)
                 dequeueLibrarySelection()

@@ -430,9 +430,18 @@ int Backend::queueRowForPath(const QString &path) const {
     return -1;
 }
 
+QVariantList Backend::queueRowsForPath(const QString &path) const {
+    QVariantList rows;
+    for (int i = 0; i < m_queueModel.count(); ++i) {
+        if (m_queueModel.trackAt(i).path == path)
+            rows.append(i);
+    }
+    return rows;
+}
+
 void Backend::dequeueTrackPath(const QString &path) {
-    const int row = queueRowForPath(path);
-    if (row >= 0)
+    int row;
+    while ((row = queueRowForPath(path)) >= 0)
         removeQueueRow(row);
 }
 
@@ -561,6 +570,13 @@ void Backend::playQueueRow(int row) {
     if (row < 0 || row >= m_queueModel.count())
         return;
     startActiveTrack(row);
+}
+
+void Backend::duplicateQueueRow(int row) {
+    if (row < 0 || row >= m_queueModel.count())
+        return;
+    m_queueModel.insertTracks(row + 1, {m_queueModel.trackAt(row)});
+    saveState();
 }
 
 void Backend::removeQueueRow(int row) {

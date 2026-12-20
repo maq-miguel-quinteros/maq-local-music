@@ -209,7 +209,7 @@ ApplicationWindow {
         folderList.currentIndex = Math.max(0, Math.min(folderList.count - 1, base + delta))
     }
 
-    function setLibraryCursor(row, revealMode) {
+    function setLibraryCursor(row, revealMode, revealRow) {
         if (libraryList.count <= 0)
             return
         libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, row))
@@ -218,14 +218,38 @@ ApplicationWindow {
         single[libraryList.currentIndex] = true
         librarySelection = single
         librarySelectionAnchor = libraryList.currentIndex
-        // Big jumps reveal the target explicitly: the ListView's own
-        // follow-the-cursor only guarantees bare visibility, which left
-        // album-boundary landings at the viewport edge.
+        // Big jumps reveal explicitly: the ListView's own follow-the-cursor
+        // only guarantees bare visibility. revealRow can differ from the
+        // cursor row (e.g. show an album from its header).
         if (revealMode !== undefined) {
+            const target = revealRow === undefined ? libraryList.currentIndex : revealRow
             Qt.callLater(function() {
-                libraryList.positionViewAtIndex(libraryList.currentIndex, revealMode)
+                libraryList.positionViewAtIndex(target, revealMode)
             })
         }
+    }
+
+    // Whether the whole album around row fits inside the library viewport.
+    function libraryAlbumFits(row) {
+        const model = backend.libraryModel
+        const first = model.albumFirstRowFor(row)
+        const last = model.albumLastRowFor(row)
+        let px = (last - first + 1) * model.trackStripHeight
+               + (last - first) * model.rowSpacing
+        if (model.albumHeaderAtRow(first))
+            px += model.albumHeaderHeight
+        return px <= libraryList.height
+    }
+
+    // Reveal an album boundary track: if its album fits on screen, show it
+    // from the header at the top; if it is taller than the viewport, pin
+    // the boundary track to the bottom edge.
+    function revealAlbumEdge(row) {
+        const model = backend.libraryModel
+        if (libraryAlbumFits(row))
+            setLibraryCursor(row, ListView.Beginning, model.albumFirstRowFor(row))
+        else
+            setLibraryCursor(row, ListView.End)
     }
 
     function moveLibraryCursor(delta) {
@@ -237,9 +261,9 @@ ApplicationWindow {
 
     // PageUp/PageDown walk album boundaries: PageDown lands on the last
     // track of the current album, then on the first track of the next one,
-    // alternating; PageUp mirrors it backwards. Boundary landings reveal
-    // the album they entered: first track at the top, last track at the
-    // bottom, so the rest of the album stays in view.
+    // alternating; PageUp mirrors it backwards. Last-track landings reveal
+    // the whole album from its header when it fits, or pin the track to
+    // the bottom edge when the album is taller than the viewport.
     function libraryPageDown() {
         if (libraryList.count <= 0)
             return
@@ -250,7 +274,7 @@ ApplicationWindow {
             setLibraryCursor(last + 1, ListView.Beginning)
             return
         }
-        setLibraryCursor(last, ListView.Center)
+        revealAlbumEdge(last)
     }
 
     function libraryPageUp() {
@@ -260,7 +284,7 @@ ApplicationWindow {
         const row = libraryList.currentIndex < 0 ? libraryList.count - 1 : libraryList.currentIndex
         const first = model.albumFirstRowFor(row)
         if (row === first && first > 0) {
-            setLibraryCursor(first - 1, ListView.Center)
+            revealAlbumEdge(first - 1)
             return
         }
         setLibraryCursor(first, ListView.Beginning)

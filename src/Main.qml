@@ -345,17 +345,34 @@ ApplicationWindow {
             backend.selectFolderRow(folderList.currentIndex)
     }
 
-    function enqueueLibrarySelection() {
+    function libraryRowsForSelection() {
         // Rows involved: the multi-selection, or the cursor row.
         const rows = []
         for (const key in librarySelection)
             rows.push(Number(key))
         if (rows.length === 0 && libraryList.currentIndex >= 0)
             rows.push(libraryList.currentIndex)
+        rows.sort((a, b) => a - b)
+        return rows
+    }
+
+    function libraryRowsForCursorAlbum() {
+        const row = libraryList.currentIndex
+        if (row < 0 || row >= libraryList.count)
+            return []
+        const first = backend.libraryModel.albumFirstRowFor(row)
+        const last = backend.libraryModel.albumLastRowFor(row)
+        if (first < 0 || last < 0)
+            return []
+        const rows = []
+        for (let r = first; r <= last; ++r)
+            rows.push(r)
+        return rows
+    }
+
+    function enqueueLibraryRows(rows) {
         if (rows.length === 0)
             return
-        rows.sort((a, b) => a - b)
-
         const freshPaths = []
         const libColors = {}
         const queueColors = {}
@@ -383,6 +400,14 @@ ApplicationWindow {
         flashTimer.restart()
     }
 
+    function enqueueLibrarySelection() {
+        enqueueLibraryRows(libraryRowsForSelection())
+    }
+
+    function enqueueLibraryAlbum() {
+        enqueueLibraryRows(libraryRowsForCursorAlbum())
+    }
+
     function mergeFlash(mapName, colors) {
         const current = mapName === "libraryFlash" ? libraryFlash : queueFlash
         const next = {}
@@ -396,17 +421,9 @@ ApplicationWindow {
             queueFlash = next
     }
 
-    function dequeueLibrarySelection() {
-        // Rows involved: the multi-selection, or the cursor row.
-        const rows = []
-        for (const key in librarySelection)
-            rows.push(Number(key))
-        if (rows.length === 0 && libraryList.currentIndex >= 0)
-            rows.push(libraryList.currentIndex)
+    function dequeueLibraryRows(rows) {
         if (rows.length === 0)
             return
-        rows.sort((a, b) => a - b)
-
         const libColors = {}
         const queueColors = {}
         const deadline = Date.now() + 1000
@@ -431,6 +448,14 @@ ApplicationWindow {
         mergeFlash("libraryFlash", libColors)
         mergeFlash("queueFlash", queueColors)
         flashTimer.restart()
+    }
+
+    function dequeueLibrarySelection() {
+        dequeueLibraryRows(libraryRowsForSelection())
+    }
+
+    function dequeueLibraryAlbum() {
+        dequeueLibraryRows(libraryRowsForCursorAlbum())
     }
 
     function flushDequeuers() {
@@ -700,7 +725,18 @@ ApplicationWindow {
     Shortcut { sequence: "End"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpEnd() } }
     Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.activateSelection() }
     Shortcut { sequence: "E"; enabled: !win.typing && win.activePane === 0; onActivated: win.commitFolderCursor() }
-    Shortcut { sequence: "Delete"; enabled: !win.typing && win.activePane === 2 && queueList.currentIndex >= 0; onActivated: backend.removeQueueRow(queueList.currentIndex) }
+    Shortcut { sequence: "Insert"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibraryAlbum() } }
+    Shortcut {
+        sequence: "Delete"
+        enabled: !win.typing && ((win.activePane === 1 && libraryList.currentIndex >= 0)
+                                 || (win.activePane === 2 && queueList.currentIndex >= 0))
+        onActivated: {
+            if (win.activePane === 2)
+                backend.removeQueueRow(queueList.currentIndex)
+            else
+                win.dequeueLibraryAlbum()
+        }
+    }
     Shortcut { sequence: "Shift+C"; enabled: !win.typing; onActivated: backend.clearQueue() }
     Shortcut {
         sequence: "Escape"

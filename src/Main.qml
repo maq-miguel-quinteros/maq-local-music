@@ -250,7 +250,7 @@ ApplicationWindow {
             setLibraryCursor(last + 1, ListView.Beginning)
             return
         }
-        setLibraryCursor(last, ListView.End)
+        setLibraryCursor(last, ListView.Center)
     }
 
     function libraryPageUp() {
@@ -260,7 +260,7 @@ ApplicationWindow {
         const row = libraryList.currentIndex < 0 ? libraryList.count - 1 : libraryList.currentIndex
         const first = model.albumFirstRowFor(row)
         if (row === first && first > 0) {
-            setLibraryCursor(first - 1, ListView.End)
+            setLibraryCursor(first - 1, ListView.Center)
             return
         }
         setLibraryCursor(first, ListView.Beginning)

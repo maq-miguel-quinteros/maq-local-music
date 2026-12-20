@@ -133,6 +133,7 @@ public:
     Q_INVOKABLE void playLibraryRow(int row);
     Q_INVOKABLE void playAllFiltered();
     Q_INVOKABLE void enqueueLibraryRow(int row);
+    Q_INVOKABLE void dequeueLibraryRow(int row);
     Q_INVOKABLE void enqueueTrackPath(const QString &path);
     Q_INVOKABLE void enqueueTrackAtQueuePosition(const QString &path, int queuePosition);
     Q_INVOKABLE void enqueueTrackPathsAtQueuePosition(const QStringList &paths, int queuePosition);

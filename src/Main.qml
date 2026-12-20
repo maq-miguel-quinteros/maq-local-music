@@ -202,9 +202,9 @@ ApplicationWindow {
 
     function moveSelection(delta) {
         if (activePane === 0 && folderList.count > 0) {
+            // Folder arrows only move the cursor; Space/E commits the folder.
             const next = Math.max(0, Math.min(folderList.count - 1, folderList.currentIndex + delta))
             folderList.currentIndex = next
-            backend.selectFolderRow(next)
         } else if (activePane === 1 && libraryList.count > 0) {
             const base = libraryList.currentIndex < 0 ? 0 : libraryList.currentIndex
             libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, base + delta))
@@ -228,7 +228,6 @@ ApplicationWindow {
             return
         if (model.isExpandedAt(row)) {
             folderList.currentIndex = row + 1
-            backend.selectFolderRow(row + 1)
         } else {
             backend.expandFolder(row)
         }
@@ -244,9 +243,95 @@ ApplicationWindow {
             return
         }
         const parent = model.parentRowAt(row)
-        if (parent >= 0) {
+        if (parent >= 0)
             folderList.currentIndex = parent
-            backend.selectFolderRow(parent)
+    }
+
+    function commitFolderCursor() {
+        if (activePane === 0 && folderList.currentIndex >= 0)
+            backend.selectFolderRow(folderList.currentIndex)
+    }
+
+    function paneLeft() {
+        if (activePane === 0) {
+            folderGoLeft()
+        } else if (activePane === 1) {
+            if (libraryList.currentIndex >= 0)
+                backend.dequeueLibraryRow(libraryList.currentIndex)
+        } else if (activePane === 2) {
+            moveQueueSelection(-1)
+        }
+    }
+
+    function paneRight() {
+        if (activePane === 0) {
+            folderGoRight()
+        } else if (activePane === 1) {
+            enqueueSelection()
+        } else if (activePane === 2) {
+            moveQueueSelection(1)
+        }
+    }
+
+    function moveQueueSelection(delta) {
+        const row = queueList.currentIndex
+        if (row < 0 || row >= queueList.count)
+            return
+        const to = row + delta
+        if (to < 0 || to >= queueList.count)
+            return
+        backend.moveQueueRow(row, to)
+        queueList.currentIndex = to
+    }
+
+    function jumpPaneCursor(edge) {
+        // edge < 0 -> first row, otherwise last row.
+        if (activePane === 0 && folderList.count > 0) {
+            folderList.currentIndex = edge < 0 ? 0 : folderList.count - 1
+        } else if (activePane === 1 && libraryList.count > 0) {
+            const target = edge < 0 ? 0 : libraryList.count - 1
+            libraryList.currentIndex = target
+            const single = {}
+            single[target] = true
+            librarySelection = single
+            librarySelectionAnchor = target
+        } else if (activePane === 2 && queueList.count > 0) {
+            queueList.currentIndex = edge < 0 ? 0 : queueList.count - 1
+        }
+    }
+
+    // NumpadFilter asks this before eating a keypad key, so digits still
+    // reach the search field while typing.
+    function numpadBlocked() {
+        return typing || help.opened
+    }
+
+    // Numpad actions routed from NumpadFilter (src/numpadfilter.h).
+    function numpadAction(action) {
+        if (numpadBlocked())
+            return
+        if (action === 4) { activateSelection(); return }
+        if (action === 9) { enqueueSelection(); return }
+        if (action === 10) {
+            if (activePane === 1 && libraryList.currentIndex >= 0)
+                backend.dequeueLibraryRow(libraryList.currentIndex)
+            else if (activePane === 2 && queueList.currentIndex >= 0)
+                backend.removeQueueRow(queueList.currentIndex)
+            return
+        }
+        if (action === 5) { moveSelection(-10); return }
+        if (action === 6) { moveSelection(10); return }
+        if (action === 7) { jumpPaneCursor(-1); return }
+        if (action === 8) { jumpPaneCursor(1); return }
+        if (action === 11) { activePane = 0; return }
+        if (action === 12) { activePane = 1; return }
+        if (action === 13) { activePane = 2; return }
+        if (action === 0 || action === 1) {
+            moveSelection(action === 0 ? -1 : 1)
+        } else if (action === 2) {
+            paneLeft()
+        } else if (action === 3) {
+            paneRight()
         }
     }
 
@@ -415,10 +500,10 @@ ApplicationWindow {
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: backend.togglePlayPause() }
+    Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: win.activePane === 0 ? win.commitFolderCursor() : backend.togglePlayPause() }
     Shortcut { sequence: "N"; enabled: !win.typing; onActivated: backend.nextTrack() }
     Shortcut { sequence: "P"; enabled: !win.typing; onActivated: backend.previousTrack() }
-    Shortcut { sequence: "S"; enabled: !win.typing; onActivated: backend.toggleShuffle() }
+    Shortcut { sequence: "S"; enabled: !win.typing && win.activePane !== 0; onActivated: backend.toggleShuffle() }
     Shortcut { sequence: "L"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
     Shortcut { sequence: "M"; enabled: !win.typing; onActivated: backend.toggleMute() }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: searchField.forceActiveFocus() }
@@ -427,17 +512,20 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseMusicFolder() }
     Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.rescan() }
     Shortcut { sequence: "F5"; onActivated: backend.rescan() }
-    Shortcut { sequence: "1"; enabled: !win.typing; onActivated: win.activePane = 0 }
-    Shortcut { sequence: "2"; enabled: !win.typing; onActivated: win.activePane = 1 }
-    Shortcut { sequence: "3"; enabled: !win.typing; onActivated: win.activePane = 2 }
+    // Pane switching on 1/2/3 lives in NumpadFilter (top row) so keypad
+    // digits are not claimed by the Shortcut map.
     Shortcut { sequence: "Up"; enabled: !win.typing; onActivated: win.moveSelection(-1) }
     Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: win.moveSelection(1) }
+    Shortcut { sequence: "W"; enabled: !win.typing && win.activePane === 0; onActivated: win.moveSelection(-1) }
+    Shortcut { sequence: "S"; enabled: !win.typing && win.activePane === 0; onActivated: win.moveSelection(1) }
+    Shortcut { sequence: "A"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoLeft() }
+    Shortcut { sequence: "D"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoRight() }
     Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
     Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
-    Shortcut { sequence: "Right"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoRight() }
-    Shortcut { sequence: "Left"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoLeft() }
+    Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: win.paneRight() }
+    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: win.paneLeft() }
     Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.activateSelection() }
-    Shortcut { sequence: "A"; enabled: !win.typing; onActivated: win.enqueueSelection() }
+    Shortcut { sequence: "E"; enabled: !win.typing && win.activePane === 0; onActivated: win.commitFolderCursor() }
     Shortcut { sequence: "Delete"; enabled: !win.typing && win.activePane === 2 && queueList.currentIndex >= 0; onActivated: backend.removeQueueRow(queueList.currentIndex) }
     Shortcut { sequence: "Shift+C"; enabled: !win.typing; onActivated: backend.clearQueue() }
     Shortcut {
@@ -622,12 +710,19 @@ ApplicationWindow {
                                 spacing: 2
                                 model: backend.folderModel
                                 currentIndex: backend.folderModel.selectedRow
+                                // Last row committed via selectFolderRow; expand/collapse
+                                // also emits selectionChanged without moving the selection,
+                                // and must not yank the preview cursor back.
+                                property int lastCommittedRow: -1
 
                                 Connections {
                                     target: backend.folderModel
                                     function onSelectionChanged() {
-                                        if (backend.folderModel.selectedRow >= 0)
-                                            folderList.currentIndex = backend.folderModel.selectedRow
+                                        const row = backend.folderModel.selectedRow
+                                        if (row >= 0 && row !== folderList.lastCommittedRow) {
+                                            folderList.lastCommittedRow = row
+                                            folderList.currentIndex = row
+                                        }
                                     }
                                 }
 
@@ -647,7 +742,7 @@ ApplicationWindow {
                                     width: ListView.view.width
                                     height: 36
                                     radius: Math.min(4, theme.radius)
-                                    color: selected
+                                    color: ListView.isCurrentItem
                                            ? theme.colors.selection
                                            : (folderHover.hovered ? win.subtleHover : "transparent")
 
@@ -681,7 +776,7 @@ ApplicationWindow {
                                                 visible: folderDelegate.hasChildren
                                                 text: folderDelegate.expanded ? "▾" : (win.rightToLeft ? "◂" : "▸")
                                                 font.pixelSize: 13
-                                                color: folderDelegate.selected ? theme.accent : win.mutedColor
+                                                color: ListView.isCurrentItem ? theme.accent : win.mutedColor
                                             }
 
                                             MouseArea {
@@ -701,8 +796,8 @@ ApplicationWindow {
                                             text: folderDelegate.isRootAll ? qsTr("All Music") : folderDelegate.name
                                             elide: Text.ElideRight
                                             font.pixelSize: 13
-                                            font.bold: folderDelegate.selected || folderDelegate.isRootAll
-                                            color: folderDelegate.selected ? theme.accent : theme.foreground
+                                            font.bold: ListView.isCurrentItem || folderDelegate.isRootAll
+                                            color: ListView.isCurrentItem ? theme.accent : theme.foreground
                                         }
 
                                         Label {
@@ -2544,17 +2639,22 @@ ApplicationWindow {
 
             Repeater {
                 model: [
-                    { keys: "Space", action: qsTr("Play or pause") },
+                    { keys: "Space", action: qsTr("Play or pause; in folders, load the folder under the cursor") },
                     { keys: "N / P", action: qsTr("Next or previous track") },
                     { keys: "S / L", action: qsTr("Toggle shuffle / cycle repeat") },
                     { keys: "M", action: qsTr("Mute or unmute") },
                     { keys: "1 / 2 / 3", action: qsTr("Focus folders, library, or queue") },
                     { keys: "Up / Down", action: qsTr("Move selection") },
+                    { keys: "WASD", action: qsTr("Move around folders") },
+                    { keys: "E", action: qsTr("Load the folder under the cursor") },
                     { keys: "Ctrl / Shift + click", action: qsTr("Select several library tracks") },
                     { keys: "Shift+Up / Down", action: qsTr("Extend library selection") },
-                    { keys: "Left / Right", action: qsTr("Collapse or expand folder") },
+                    { keys: "Left / Right", action: qsTr("Folders: collapse/expand or parent/child. Library: remove/add to queue. Queue: reorder") },
                     { keys: "Return", action: qsTr("Play selected folder, track, or queue item") },
-                    { keys: "A", action: qsTr("Append selected track or folder to queue") },
+                    { keys: "Numpad 8/2/4/6", action: qsTr("Move selection") },
+                    { keys: "Numpad 5", action: qsTr("Activate selection") },
+                    { keys: "Numpad + / -", action: qsTr("Add/remove library track to queue") },
+                    { keys: "Numpad 1/3, 7/9", action: qsTr("Page or jump to first/last row") },
                     { keys: "Delete", action: qsTr("Remove selected item from queue") },
                     { keys: "Shift+C", action: qsTr("Clear queue") },
                     { keys: "/", action: qsTr("Search library") },

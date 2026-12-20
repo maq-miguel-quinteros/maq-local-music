@@ -416,6 +416,20 @@ void Backend::enqueueLibraryRow(int row) {
     enqueueTrackPath(m_libraryModel.trackAt(row).path);
 }
 
+void Backend::dequeueLibraryRow(int row) {
+    if (row < 0 || row >= m_libraryModel.rowCount())
+        return;
+    const QString path = m_libraryModel.trackAt(row).path;
+    if (path.isEmpty())
+        return;
+    for (int i = 0; i < m_queueModel.count(); ++i) {
+        if (m_queueModel.trackAt(i).path == path) {
+            removeQueueRow(i);
+            return;
+        }
+    }
+}
+
 void Backend::enqueueTrackPath(const QString &path) {
     const Track track = m_libraryModel.trackForPath(path);
     if (track.path.isEmpty())

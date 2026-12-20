@@ -13,6 +13,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "numpadfilter.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -44,6 +45,15 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend(nullptr, nullptr, {}, cliRoots);
 
+    // Numpad keys carry Qt::KeypadModifier, which Shortcut sequences cannot
+    // express, so they are routed to Main.qml's numpadAction(int) here. The
+    // filter sits on the application and is installed before the QML loads
+    // so it runs ahead of the Shortcut map: it vetoes ShortcutOverride for
+    // mapped keypad digits, keeping "1"/"2"/"3" pane switching exclusive to
+    // the top row.
+    NumpadFilter numpadFilter;
+    app.installEventFilter(&numpadFilter);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
@@ -52,6 +62,7 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    numpadFilter.setRoot(engine.rootObjects().constFirst());
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

@@ -16,6 +16,7 @@
 #include "audioengine.h"
 #include "backend.h"
 #include "filepicker.h"
+#include "numpadfilter.h"
 #include "scanner.h"
 #include "theme.h"
 #include "translator.h"
@@ -1132,8 +1133,8 @@ private slots:
                 QPointF(rowItem->width() / 2, rowItem->height() / 2)).toPoint();
         };
 
-        // Ctrl+click toggles rows in and out of the selection; 'A' enqueues
-        // every selected path in library order.
+        // Ctrl+click toggles rows in and out of the selection; enqueueSelection
+        // enqueues every selected path in library order.
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(0));
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, rowCenter(2));
         auto *delegate0 = item(window->contentItem(), "libraryTrack_0");
@@ -1141,7 +1142,7 @@ private slots:
         QVERIFY(delegate0 && delegate2);
         QVERIFY(delegate0->property("isSelectedRow").toBool());
         QVERIFY(delegate2->property("isSelectedRow").toBool());
-        QTest::keyClick(window, 'A');
+        QVERIFY(QMetaObject::invokeMethod(window, "enqueueSelection"));
         QTRY_COMPARE(backend.queueCount(), 2);
         QCOMPARE(queue->trackAt(0).path, path0);
         QCOMPARE(queue->trackAt(1).path, path2);
@@ -1149,7 +1150,7 @@ private slots:
         // Ctrl+click on a selected row removes it again.
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, rowCenter(2));
         QVERIFY(!delegate2->property("isSelectedRow").toBool());
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 3);
         QCOMPARE(queue->trackAt(2).path, path0);
 
@@ -1158,7 +1159,7 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, rowCenter(2));
         QVERIFY(delegate0->property("isSelectedRow").toBool());
         QVERIFY(delegate2->property("isSelectedRow").toBool());
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 6);
         QCOMPARE(queue->trackAt(3).path, path0);
         QCOMPARE(queue->trackAt(4).path, path1);
@@ -1166,12 +1167,12 @@ private slots:
 
         // Shift+Up shrinks the row range back toward the anchor.
         QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 8);
         QCOMPARE(queue->trackAt(6).path, path0);
         QCOMPARE(queue->trackAt(7).path, path1);
         QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 9);
         QCOMPARE(queue->trackAt(8).path, path0);
 
@@ -1195,7 +1196,7 @@ private slots:
 
         // Escape clears the selection; 'A' falls back to the current row.
         QTest::keyClick(window, Qt::Key_Escape);
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 3);
         QCOMPARE(queue->trackAt(2).path, path2);
 
@@ -1203,7 +1204,7 @@ private slots:
         // shares its model row with the album header above it.
         backend.clearQueue();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(1));
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 1);
         QCOMPARE(queue->trackAt(0).path, path1);
 
@@ -1219,7 +1220,7 @@ private slots:
                 QPointF(header->width() / 2, header->height() / 2)).toPoint();
         };
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, headerCenter(header1));
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 2);
         QCOMPARE(queue->trackAt(0).path, path1);
         QCOMPARE(queue->trackAt(1).path, path2);
@@ -1227,7 +1228,7 @@ private slots:
         // Ctrl+click on the other album's header adds it to the selection, so
         // 'A' now enqueues all three tracks.
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header0));
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 5);
         QCOMPARE(queue->trackAt(2).path, path0);
         QCOMPARE(queue->trackAt(3).path, path1);
@@ -1235,7 +1236,7 @@ private slots:
 
         // Ctrl+click again removes that album from the selection.
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header0));
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 7);
         QCOMPARE(queue->trackAt(5).path, path1);
         QCOMPARE(queue->trackAt(6).path, path2);
@@ -1243,7 +1244,7 @@ private slots:
         // Shift+click between two album headers selects every album between.
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, headerCenter(header0));
         QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, headerCenter(header1));
-        QTest::keyClick(window, 'A');
+        QMetaObject::invokeMethod(window, "enqueueSelection");
         QTRY_COMPARE(backend.queueCount(), 10);
         QCOMPARE(queue->trackAt(7).path, path0);
         QCOMPARE(queue->trackAt(8).path, path1);
@@ -1476,41 +1477,154 @@ private slots:
 
         backend.selectFolderRow(bandRow);
         QTRY_COMPARE(folders->selectedRow(), bandRow);
+        auto *folderList = item(window->contentItem(), "folderList");
+        QVERIFY(folderList);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), bandRow);
 
-        // Right on a collapsed folder expands it, selection stays on it.
+        // Right on a collapsed folder expands it; the cursor stays put and
+        // the committed selection is untouched (preview mode).
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(folders->rowCount(), 6);
         QCOMPARE(folders->selectedRow(), bandRow);
+        QCOMPARE(folderList->property("currentIndex").toInt(), bandRow);
         QVERIFY(folders->isExpandedAt(bandRow));
 
-        // Right again moves into the first child.
+        // Right again moves the cursor into the first child, still uncommitted.
         QTest::keyClick(window, Qt::Key_Right);
-        QTRY_COMPARE(folders->selectedRow(), bandRow + 1);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), bandRow + 1);
         QCOMPARE(folders->data(folders->index(bandRow + 1), FolderTreeModel::NameRole)
                      .toString(),
                  QStringLiteral("AlbumA"));
+        QCOMPARE(folders->selectedRow(), bandRow);
 
         // Right on a leaf does nothing.
         QTest::keyClick(window, Qt::Key_Right);
         QTest::qWait(100);
-        QCOMPARE(folders->selectedRow(), bandRow + 1);
+        QCOMPARE(folderList->property("currentIndex").toInt(), bandRow + 1);
 
-        // Left on a leaf goes to the parent.
+        // E commits the folder under the cursor.
+        QTest::keyClick(window, Qt::Key_E);
+        QTRY_COMPARE(folders->selectedRow(), bandRow + 1);
+
+        // Left on a leaf moves the cursor to the parent without committing.
         QTest::keyClick(window, Qt::Key_Left);
-        QTRY_COMPARE(folders->selectedRow(), bandRow);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), bandRow);
+        QCOMPARE(folders->selectedRow(), bandRow + 1);
 
         // Left on the expanded folder collapses it.
         QTest::keyClick(window, Qt::Key_Left);
         QTRY_COMPARE(folders->rowCount(), 4);
-        QCOMPARE(folders->selectedRow(), bandRow);
+        QCOMPARE(folderList->property("currentIndex").toInt(), bandRow);
         QVERIFY(!folders->isExpandedAt(bandRow));
 
-        // Left again goes to the parent folder.
+        // Left again moves the cursor to the parent folder.
         QTest::keyClick(window, Qt::Key_Left);
-        QTRY_COMPARE(folders->selectedRow(), 1); // Music root row
-        QCOMPARE(folders->data(folders->index(1), FolderTreeModel::NameRole).toString(),
-                 QStringLiteral("Music"));
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1); // Music root row
 
+        // WASD mirrors the arrows inside the folder pane.
+        QTest::keyClick(window, Qt::Key_D);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_A);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_S);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_W);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1);
+
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void numpadNavigation() {
+        QTemporaryDir dir;
+        const QString musicRoot = dir.path() + "/Music";
+        QVERIFY(QDir().mkpath(musicRoot + "/Band"));
+        QVERIFY(write(musicRoot + "/Band/01 - Ocean.mp3", "a"));
+        QVERIFY(write(musicRoot + "/Band/02 - Drive.mp3", "b"));
+        QVERIFY(write(musicRoot + "/Band/03 - Rush.mp3", "c"));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
+                        false, fakeFfprobe(dir.path()));
+        QTRY_COMPARE(backend.totalTrackCount(), 3);
+        QTRY_VERIFY(!backend.scanning());
+
+        // Same routing main.cpp installs for real keypad presses: on the
+        // application, ahead of the Shortcut map.
+        NumpadFilter numpad;
+        qApp->installEventFilter(&numpad);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        numpad.setRoot(window);
+
+        // Commit a folder so the library has rows, then focus it.
+        auto *folders = qobject_cast<FolderTreeModel *>(backend.folderModel());
+        QVERIFY(folders);
+        int bandRow = -1;
+        for (int row = 0; row < folders->rowCount(); ++row) {
+            if (folders->data(folders->index(row), FolderTreeModel::NameRole).toString()
+                == QStringLiteral("Band")) {
+                bandRow = row;
+                break;
+            }
+        }
+        QVERIFY(bandRow > 0);
+        backend.selectFolderRow(bandRow);
+        window->setProperty("activePane", 1);
+
+        auto *libraryList = item(window->contentItem(), "libraryList");
+        QVERIFY(libraryList);
+        QTRY_VERIFY(libraryList->property("count").toInt() == 3);
+        libraryList->setProperty("currentIndex", 0);
+
+        // Numpad 6 (right) enqueues the current track; 4 (left) dequeues it.
+        QTest::keyClick(window, Qt::Key_6, Qt::KeypadModifier);
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QTest::keyClick(window, Qt::Key_4, Qt::KeypadModifier);
+        QTRY_COMPARE(backend.queueCount(), 0);
+
+        // Numpad 2 moves down without switching panes (digits keep their
+        // pane-switch meaning only on the top row).
+        window->setProperty("activePane", 0);
+        auto *folderList = item(window->contentItem(), "folderList");
+        QVERIFY(folderList);
+        folderList->setProperty("currentIndex", 0);
+        QTest::keyClick(window, Qt::Key_2, Qt::KeypadModifier);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1);
+        QCOMPARE(window->property("activePane").toInt(), 0);
+
+        // Queue pane: 6/4 move the item and the cursor follows it.
+        backend.enqueueLibraryRow(0);
+        backend.enqueueLibraryRow(1);
+        backend.enqueueLibraryRow(2);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        window->setProperty("activePane", 2);
+        auto *queueList = item(window->contentItem(), "queueList");
+        QVERIFY(queueList);
+        queueList->setProperty("currentIndex", 0);
+        auto *queueModel = qobject_cast<QueueModel *>(backend.queueModel());
+        QVERIFY(queueModel);
+        const QString path0 = queueModel->trackAt(0).path;
+        const QString path1 = queueModel->trackAt(1).path;
+        QTest::keyClick(window, Qt::Key_6, Qt::KeypadModifier);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 1);
+        QCOMPARE(queueModel->trackAt(1).path, path0);
+        QCOMPARE(queueModel->trackAt(0).path, path1);
+
+        qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }
 };

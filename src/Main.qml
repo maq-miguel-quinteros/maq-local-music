@@ -1780,7 +1780,7 @@ ApplicationWindow {
                                                         elide: Text.ElideRight
                                                         font.pixelSize: 13
                                                         font.bold: columnId === "title" && libDelegate.isPlayingTrack
-                                                        color: columnId === "title" && libDelegate.isPlayingTrack ? theme.accent : theme.foreground
+                                                        color: columnId === "title" && libDelegate.isPlayingTrack ? win.coverAccent : theme.foreground
                                                         text: {
                                                             switch (columnId) {
                                                             case "trackNumber": return libDelegate.trackNumber > 0 ? libDelegate.trackNumber.toString() : "—"
@@ -2157,7 +2157,7 @@ ApplicationWindow {
                                                 elide: Text.ElideRight
                                                 font.pixelSize: 13
                                                 font.bold: queueDelegate.current
-                                                color: queueDelegate.current ? theme.accent : theme.foreground
+                                                color: queueDelegate.current ? win.coverAccent : theme.foreground
                                             }
 
                                             Label {

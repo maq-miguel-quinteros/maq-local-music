@@ -212,7 +212,17 @@ ApplicationWindow {
     function setLibraryCursor(row, revealMode, revealRow) {
         if (libraryList.count <= 0)
             return
-        libraryList.currentIndex = Math.max(0, Math.min(libraryList.count - 1, row))
+        const clamped = Math.max(0, Math.min(libraryList.count - 1, row))
+        // Big jumps animate the scroll proportional to the distance so the
+        // move reads as travelling down the list; single steps stay snappy.
+        if (revealMode !== undefined) {
+            const prev = libraryList.currentIndex < 0 ? clamped : libraryList.currentIndex
+            const target = revealRow === undefined ? clamped : revealRow
+            libraryList.scrollDuration = Math.max(160, Math.min(700, 160 + Math.abs(target - prev) * 18))
+        } else {
+            libraryList.scrollDuration = 90
+        }
+        libraryList.currentIndex = clamped
         // Plain moves collapse the multi-selection to the new row.
         const single = {}
         single[libraryList.currentIndex] = true
@@ -1220,9 +1230,11 @@ ApplicationWindow {
                                         cacheBuffer: Math.max(400, backend.libraryModel.contentHeightPx)
                                         model: backend.libraryModel
 
+                                        property int scrollDuration: 90
+
                                         Behavior on contentY {
                                             enabled: !libraryList.moving
-                                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                                            NumberAnimation { duration: libraryList.scrollDuration; easing.type: Easing.OutCubic }
                                         }
 
                                         // The default one-notch step feels slow in a

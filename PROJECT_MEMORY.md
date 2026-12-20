@@ -1,6 +1,6 @@
 # Project memory
 
-Last updated: 2026-12-14
+Last updated: 2026-12-19
 
 ## Project
 
@@ -42,6 +42,17 @@ The current build has an expanded library table, whole-album grouping, fast whee
 - The drop enqueues by file path through `Backend::enqueueTrackPath`, so the track lookup does not depend on a row index changing during a scan or filter update.
 - Year is parsed from audio tags by the scanner and included in the saved track cache. Old cache entries without a `year` key are marked for metadata refresh.
 - New UI strings are present in the English, Spanish, Danish and Arabic catalogs.
+- Navigation uses an exclusive per-device scheme (`src/numpadfilter.h` installed on `qApp` routes keypad keys plus top-row 1/2/3): WASD drives the folder pane (auto-switches `activePane` to 0, cursor without commit — Space/E confirm), arrow keys drive the library (auto-switch to pane 1; Right enqueues, Left dequeues), and the numpad drives the queue pane (auto-switch to pane 2; digits move the cursor, `+`/`-` enqueue/dequeue the library cursor, `Enter` activates, `5` moves up like `8`). The old `S` shuffle shortcut was removed (shuffle stays on its transport button) because `S` collided with WASD.
+- The library has album-wise page navigation (`PgUp`/`PgDn`/`Home`/`End`, pane 1): PageDown lands on the last track of the current album or the first track of the next album; PageUp mirrors it. `LibraryModel::albumFirstRowFor`/`albumLastRowFor`/`albumHeaderAtRow` resolve the boundaries. Landing rules: jumps to a "first track" anchor the row at the top; jumps to a "last track" reveal the whole album from its header when it fits the viewport (pixel height via `contentHeightPx`-style math), otherwise pin the last track at the bottom row. `Home`/`End` go to the first/last library row.
+- Queue add/remove gives color-flash feedback (`win.libraryFlash`/`win.queueFlash` maps + `flashTimer` 1s + a 120ms repeat timer `flushDequeuers`): Right-arrow/`A`/`+` flash green on the library row and the new queue row; Left-arrow/`-` flash red on both and delay the removal ~1s (`pendingDequeues` path→deadline map, `Backend::dequeueTrackPath` removes the first match); enqueuing an already-queued track flashes yellow and does NOT add it (keyboard enqueue no longer creates duplicates), and dequeuing a track that is not queued flashes yellow on the library row only. Drag & drop still inserts at the pointer position and can create duplicates — it does not go through `enqueueLibrarySelection`.
+- Queue auto-scroll: a restartable 60ms `queueScrollToEnd` timer fires `positionViewAtEnd()` on `queueModel.onRowsInserted` only for end insertions, after delegates are laid out (fixes stopping one row short).
+
+## Pendientes
+
+- Revisar el scroll desde el teclado de la biblioteca (la animación de `contentY` es un `Behavior` fijo de 90ms compartido con la rueda del mouse; los saltos de página se ven casi instantáneos. Idea pendiente: `NumberAnimation` propio sobre `contentY` solo para saltos de página, sin tocar el Behavior global).
+- Revisar cómo se iluminan los temas en la biblioteca al agregar con las teclas (el flash de borde verde/amarillo/rojo es nuevo; validar look & feel y que no choque con el highlight de selección/cursor).
+- Sumar funciones al `+` y `-` del teclado numérico y a `Insert`/`Supr` del teclado (hoy `+`/`-` encolan/sacan el tema del cursor de biblioteca; `Insert`/`Supr` están sin asignar — candidatos: encolar/sacar selección completa, mover en cola, eliminar).
+- Pensar con qué reemplazar los hotkeys que se deshabilitaron (el `S` de shuffle quedó libre al hacerlo global WASD; hay backup de la lista vieja en la sección "Hotkeys previas" más abajo).
 
 ## Distribution
 
@@ -78,7 +89,7 @@ The current build has an expanded library table, whole-album grouping, fast whee
 
 ## Files changed
 
-`src/Main.qml`, `src/MediaIcon.qml`, `src/main.cpp`, `src/audioengine.h`, `src/backend.cpp`, `src/backend.h`, `src/models.cpp`, `src/models.h`, `src/qtaudioengine.cpp`, `src/qtaudioengine.h`, `src/scanner.cpp`, `src/scanner.h`, `src/track.h`, `src/resources.qrc`, `src/i18n/{en,es,da,ar}.json`, `share/maq-local-music.svg`, `share/maq-local-music.desktop`, `tests/maq-local-music_tests.cpp`, `CMakeLists.txt`, `README.md`, `install.sh`, `.github/workflows/test.yml`, `.github/workflows/release.yml` and `PROJECT_MEMORY.md`.
+`src/Main.qml`, `src/MediaIcon.qml`, `src/main.cpp`, `src/numpadfilter.h`, `src/audioengine.h`, `src/backend.cpp`, `src/backend.h`, `src/models.cpp`, `src/models.h`, `src/qtaudioengine.cpp`, `src/qtaudioengine.h`, `src/scanner.cpp`, `src/scanner.h`, `src/track.h`, `src/resources.qrc`, `src/i18n/{en,es,da,ar}.json`, `share/maq-local-music.svg`, `share/maq-local-music.desktop`, `tests/maq-local-music_tests.cpp`, `CMakeLists.txt`, `README.md`, `install.sh`, `.github/workflows/test.yml`, `.github/workflows/release.yml` and `PROJECT_MEMORY.md`.
 
 The working tree was committed and pushed to `main` in the published repository. Continue from `main`; do not reset or overwrite the installed user state.
 

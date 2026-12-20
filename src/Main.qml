@@ -504,6 +504,7 @@ ApplicationWindow {
         if (action === 12) { activePane = 1; return }
         if (action === 13) { activePane = 2; return }
         if (action === 16) { return }
+        if (action === 17) { backend.clearQueue(); return }
         if (action === 9) {
             // In the queue pane '+' duplicates the current row; elsewhere it
             // enqueues the library selection as before.

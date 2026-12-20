@@ -14,8 +14,7 @@
 // Action codes must match the QML switch:
 //   0=up 1=down 2=left 3=right 4=activate 5=pageUp 6=pageDown
 //   7=home 8=end 9=enqueue 10=dequeue 11/12/13=focus pane 0/1/2
-//   16=swallow: keypad Insert/Delete are eaten so the QML album shortcuts
-//   cannot claim them while they wait for a dedicated function.
+//   16=swallow (keypad Insert, reserved) 17=clearQueue (keypad Delete)
 // Keypad 5 moves up (like 8); keypad Enter activates.
 class NumpadFilter : public QObject {
 public:
@@ -44,8 +43,8 @@ public:
         case Qt::Key_9: return 8;
         case Qt::Key_Plus: return 9;
         case Qt::Key_Minus: return 10;
-        case Qt::Key_Insert:
-        case Qt::Key_Delete: return 16;
+        case Qt::Key_Insert: return 16;
+        case Qt::Key_Delete: return 17;
         default: return -1;
         }
     }

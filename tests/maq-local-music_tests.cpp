@@ -1664,6 +1664,17 @@ private slots:
         QTest::qWait(1600);
         QCOMPARE(backend.queueRowForPath(libModel->trackAt(0).path), -1);
 
+        // Keypad Insert stays swallowed; keypad Delete clears the queue like
+        // the trash button. QTest::keyClick drops these keys, send directly.
+        const int countBeforeKeys = backend.queueCount();
+        QKeyEvent keypadInsert(QEvent::KeyPress, Qt::Key_Insert, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(window, &keypadInsert);
+        QTest::qWait(100);
+        QCOMPARE(backend.queueCount(), countBeforeKeys);
+        QKeyEvent keypadDelete(QEvent::KeyPress, Qt::Key_Delete, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(window, &keypadDelete);
+        QTRY_COMPARE(backend.queueCount(), 0);
+
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }

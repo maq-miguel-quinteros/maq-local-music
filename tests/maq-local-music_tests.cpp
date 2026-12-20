@@ -1642,6 +1642,18 @@ private slots:
         QCOMPARE(queueModel->trackAt(1).path, path0);
         QCOMPARE(queueModel->trackAt(0).path, path1);
 
+        // Keypad Insert/Delete move the queue row up/down too, leaving the
+        // top-row Insert/Delete album shortcuts untouched. QTest::keyClick
+        // drops these keys, so the events are sent directly.
+        QKeyEvent keypadInsert(QEvent::KeyPress, Qt::Key_Insert, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(window, &keypadInsert);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 0);
+        QCOMPARE(queueModel->trackAt(0).path, path0);
+        QKeyEvent keypadDelete(QEvent::KeyPress, Qt::Key_Delete, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(window, &keypadDelete);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 1);
+        QCOMPARE(queueModel->trackAt(1).path, path0);
+
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }

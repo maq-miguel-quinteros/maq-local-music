@@ -522,6 +522,10 @@ ApplicationWindow {
             moveQueueSelection(-1)
         } else if (action === 3) {
             moveQueueSelection(1)
+        } else if (action === 14) {
+            moveQueueSelection(-1)
+        } else if (action === 15) {
+            moveQueueSelection(1)
         } else if (action === 5) {
             moveQueueCursor(-10)
         } else if (action === 6) {

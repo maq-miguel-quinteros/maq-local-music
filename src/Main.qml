@@ -45,6 +45,13 @@ ApplicationWindow {
     // 0 = Folder tree, 1 = Library, 2 = Playback queue
     property int activePane: 1
 
+    // Row -> flash color for queue add/remove feedback (green added,
+    // red removed, yellow no-op). Cleared by flashTimer.
+    property var libraryFlash: ({})
+    property var queueFlash: ({})
+    // Paths waiting for their red flash to expire before leaving the queue.
+    property var pendingDequeues: ({})
+
     ListModel { id: libraryColumns }
 
     function savedColumnWidth(columnId) {
@@ -339,11 +346,90 @@ ApplicationWindow {
     }
 
     function enqueueLibrarySelection() {
-        const paths = selectedLibraryPaths()
-        if (paths.length > 0)
-            backend.enqueueTrackPathsAtQueuePosition(paths, -1)
-        else if (libraryList.currentIndex >= 0)
-            backend.enqueueLibraryRow(libraryList.currentIndex)
+        // Rows involved: the multi-selection, or the cursor row.
+        const rows = []
+        for (const key in librarySelection)
+            rows.push(Number(key))
+        if (rows.length === 0 && libraryList.currentIndex >= 0)
+            rows.push(libraryList.currentIndex)
+        if (rows.length === 0)
+            return
+        rows.sort((a, b) => a - b)
+
+        const freshPaths = []
+        const libColors = {}
+        const queueColors = {}
+        for (const row of rows) {
+            const path = backend.libraryModel.pathAtRow(row)
+            if (path.length === 0)
+                continue
+            const queued = backend.queueRowForPath(path)
+            if (queued >= 0) {
+                libColors[row] = "#FFD54F"
+                queueColors[queued] = "#FFD54F"
+            } else {
+                libColors[row] = "#66BB6A"
+                freshPaths.push(path)
+            }
+        }
+        if (freshPaths.length > 0) {
+            const firstNew = backend.queueCount
+            backend.enqueueTrackPathsAtQueuePosition(freshPaths, -1)
+            for (let i = firstNew; i < backend.queueCount; ++i)
+                queueColors[i] = "#66BB6A"
+        }
+        mergeFlash("libraryFlash", libColors)
+        mergeFlash("queueFlash", queueColors)
+        flashTimer.restart()
+    }
+
+    function mergeFlash(mapName, colors) {
+        const current = mapName === "libraryFlash" ? libraryFlash : queueFlash
+        const next = {}
+        for (const key in current)
+            next[key] = current[key]
+        for (const key in colors)
+            next[key] = colors[key]
+        if (mapName === "libraryFlash")
+            libraryFlash = next
+        else
+            queueFlash = next
+    }
+
+    function dequeueLibraryCursor() {
+        const row = libraryList.currentIndex
+        if (row < 0 || row >= libraryList.count)
+            return
+        const path = backend.libraryModel.pathAtRow(row)
+        if (path.length === 0)
+            return
+        const queued = backend.queueRowForPath(path)
+        if (queued < 0) {
+            mergeFlash("libraryFlash", { [row]: "#FFD54F" })
+            flashTimer.restart()
+            return
+        }
+        mergeFlash("libraryFlash", { [row]: "#EF5350" })
+        mergeFlash("queueFlash", { [queued]: "#EF5350" })
+        flashTimer.restart()
+        // The removal waits for the red flash to be seen.
+        const next = {}
+        for (const key in pendingDequeues)
+            next[key] = pendingDequeues[key]
+        next[path] = Date.now() + 1000
+        pendingDequeues = next
+    }
+
+    function flushDequeuers() {
+        const now = Date.now()
+        const next = {}
+        for (const path in pendingDequeues) {
+            if (pendingDequeues[path] <= now)
+                backend.dequeueTrackPath(path)
+            else
+                next[path] = pendingDequeues[path]
+        }
+        pendingDequeues = next
     }
 
     function moveQueueSelection(delta) {
@@ -380,8 +466,8 @@ ApplicationWindow {
         if (action === 13) { activePane = 2; return }
         if (action === 9) { enqueueSelection(); return }
         if (action === 10) {
-            if (activePane === 1 && libraryList.currentIndex >= 0)
-                backend.dequeueLibraryRow(libraryList.currentIndex)
+            if (activePane === 1)
+                dequeueLibraryCursor()
             else if (activePane === 2 && queueList.currentIndex >= 0)
                 backend.removeQueueRow(queueList.currentIndex)
             return
@@ -594,7 +680,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
     Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
     Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibrarySelection() } }
-    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: { win.activePane = 1; if (libraryList.currentIndex >= 0) backend.dequeueLibraryRow(libraryList.currentIndex) } }
+    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: { win.activePane = 1; win.dequeueLibraryCursor() } }
     Shortcut { sequence: "PgDown"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageDown() } }
     Shortcut { sequence: "PgUp"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageUp() } }
     Shortcut { sequence: "Home"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpHome() } }
@@ -634,6 +720,23 @@ ApplicationWindow {
         id: queueScrollToEnd
         interval: 60
         onTriggered: queueList.positionViewAtEnd()
+    }
+
+    // Flash feedback for queue add/remove: one second of color, then the
+    // row maps clear. dequeue removals wait for the same beat.
+    Timer {
+        id: flashTimer
+        interval: 1000
+        onTriggered: {
+            win.libraryFlash = {}
+            win.queueFlash = {}
+        }
+    }
+    Timer {
+        interval: 120
+        repeat: true
+        running: true
+        onTriggered: win.flushDequeuers()
     }
     Connections {
         target: backend.queueModel
@@ -1296,6 +1399,9 @@ ApplicationWindow {
                                             height: (albumHeader ? albumHeaderHeight : 0) + backend.libraryModel.trackStripHeight
                                             radius: Math.min(4, theme.radius)
                                             color: libHover.hovered ? win.subtleHover : "transparent"
+                                            border.color: win.libraryFlash[index] !== undefined
+                                                          ? win.libraryFlash[index] : "transparent"
+                                            border.width: win.libraryFlash[index] !== undefined ? 2 : 0
 
                                             HoverHandler { id: libHover }
 
@@ -1818,6 +1924,9 @@ ApplicationWindow {
                                            : (isSelectedRow
                                               ? win.subtleHover
                                               : (queueHover.hovered ? win.subtleHover : "transparent"))
+                                    border.color: win.queueFlash[index] !== undefined
+                                                  ? win.queueFlash[index] : "transparent"
+                                    border.width: win.queueFlash[index] !== undefined ? 2 : 0
 
                                     HoverHandler { id: queueHover }
 

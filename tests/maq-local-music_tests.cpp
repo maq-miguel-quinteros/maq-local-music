@@ -1147,34 +1147,39 @@ private slots:
         QCOMPARE(queue->trackAt(0).path, path0);
         QCOMPARE(queue->trackAt(1).path, path2);
 
-        // Ctrl+click on a selected row removes it again.
+        // Ctrl+click on a selected row removes it again. Tracks already in
+        // the queue are skipped, so clear between enqueue checks.
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, rowCenter(2));
         QVERIFY(!delegate2->property("isSelectedRow").toBool());
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 3);
-        QCOMPARE(queue->trackAt(2).path, path0);
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QCOMPARE(queue->trackAt(0).path, path0);
 
         // Shift+click selects the whole range from the anchor.
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(0));
         QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, rowCenter(2));
         QVERIFY(delegate0->property("isSelectedRow").toBool());
         QVERIFY(delegate2->property("isSelectedRow").toBool());
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 6);
-        QCOMPARE(queue->trackAt(3).path, path0);
-        QCOMPARE(queue->trackAt(4).path, path1);
-        QCOMPARE(queue->trackAt(5).path, path2);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path1);
+        QCOMPARE(queue->trackAt(2).path, path2);
 
         // Shift+Up shrinks the row range back toward the anchor.
         QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 8);
-        QCOMPARE(queue->trackAt(6).path, path0);
-        QCOMPARE(queue->trackAt(7).path, path1);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path1);
         QTest::keyClick(window, Qt::Key_Up, Qt::ShiftModifier);
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 9);
-        QCOMPARE(queue->trackAt(8).path, path0);
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QCOMPARE(queue->trackAt(0).path, path0);
 
         // A non-contiguous selection {0, 2} dragged from a selected row lands
         // in the queue in library order, not click order.
@@ -1196,9 +1201,10 @@ private slots:
 
         // Escape clears the selection; 'A' falls back to the current row.
         QTest::keyClick(window, Qt::Key_Escape);
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 3);
-        QCOMPARE(queue->trackAt(2).path, path2);
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QCOMPARE(queue->trackAt(0).path, path2);
 
         // The first track's own row selects just that track, even though it
         // shares its model row with the album header above it.
@@ -1228,27 +1234,30 @@ private slots:
         // Ctrl+click on the other album's header adds it to the selection, so
         // 'A' now enqueues all three tracks.
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header0));
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 5);
-        QCOMPARE(queue->trackAt(2).path, path0);
-        QCOMPARE(queue->trackAt(3).path, path1);
-        QCOMPARE(queue->trackAt(4).path, path2);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path1);
+        QCOMPARE(queue->trackAt(2).path, path2);
 
         // Ctrl+click again removes that album from the selection.
         QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, headerCenter(header0));
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 7);
-        QCOMPARE(queue->trackAt(5).path, path1);
-        QCOMPARE(queue->trackAt(6).path, path2);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queue->trackAt(0).path, path1);
+        QCOMPARE(queue->trackAt(1).path, path2);
 
         // Shift+click between two album headers selects every album between.
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, headerCenter(header0));
         QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, headerCenter(header1));
+        backend.clearQueue();
         QMetaObject::invokeMethod(window, "enqueueSelection");
-        QTRY_COMPARE(backend.queueCount(), 10);
-        QCOMPARE(queue->trackAt(7).path, path0);
-        QCOMPARE(queue->trackAt(8).path, path1);
-        QCOMPARE(queue->trackAt(9).path, path2);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queue->trackAt(0).path, path0);
+        QCOMPARE(queue->trackAt(1).path, path1);
+        QCOMPARE(queue->trackAt(2).path, path2);
 
         // Dragging a selected album header carries the whole selection.
         backend.clearQueue();
@@ -1266,6 +1275,14 @@ private slots:
         QCOMPARE(queue->trackAt(0).path, path0);
         QCOMPARE(queue->trackAt(1).path, path1);
         QCOMPARE(queue->trackAt(2).path, path2);
+
+        // Enqueueing a track that is already queued is a no-op.
+        backend.clearQueue();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowCenter(0));
+        QMetaObject::invokeMethod(window, "enqueueSelection");
+        QTRY_COMPARE(backend.queueCount(), 1);
+        QMetaObject::invokeMethod(window, "enqueueSelection");
+        QTRY_COMPARE(backend.queueCount(), 1);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

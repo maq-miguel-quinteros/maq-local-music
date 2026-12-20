@@ -1692,6 +1692,15 @@ private slots:
         QTest::qWait(200);
         QCOMPARE(backend.queueCount(), 2);
 
+        // Keypad Enter plays the cursor row, then toggles pause/resume.
+        QKeyEvent keypadEnter(QEvent::KeyPress, Qt::Key_Enter, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(window, &keypadEnter);
+        QTRY_VERIFY(backend.playing());
+        QCoreApplication::sendEvent(window, &keypadEnter);
+        QTRY_VERIFY(!backend.playing());
+        QCoreApplication::sendEvent(window, &keypadEnter);
+        QTRY_VERIFY(backend.playing());
+
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }

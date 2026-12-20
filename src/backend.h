@@ -148,6 +148,7 @@ public:
     Q_INVOKABLE void enqueueFolderRow(int row);
 
     Q_INVOKABLE void playQueueRow(int row);
+    Q_INVOKABLE void togglePlayQueueRow(int row);
     Q_INVOKABLE void removeQueueRow(int row);
     Q_INVOKABLE void duplicateQueueRow(int row);
     Q_INVOKABLE void moveQueueRow(int from, int to);

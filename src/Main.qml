@@ -554,7 +554,7 @@ ApplicationWindow {
         activePane = 2
         if (action === 4) {
             if (queueList.currentIndex >= 0)
-                backend.playQueueRow(queueList.currentIndex)
+                backend.togglePlayQueueRow(queueList.currentIndex)
         } else if (action === 0) {
             moveQueueCursor(-1)
         } else if (action === 1) {
@@ -719,7 +719,7 @@ ApplicationWindow {
         } else if (activePane === 1 && libraryList.currentIndex >= 0) {
             backend.playLibraryRow(libraryList.currentIndex)
         } else if (activePane === 2 && queueList.currentIndex >= 0) {
-            backend.playQueueRow(queueList.currentIndex)
+            backend.togglePlayQueueRow(queueList.currentIndex)
         }
     }
 

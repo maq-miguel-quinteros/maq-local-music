@@ -588,6 +588,14 @@ void Backend::playQueueRow(int row) {
     startActiveTrack(row);
 }
 
+void Backend::togglePlayQueueRow(int row) {
+    if (row >= 0 && row == m_queueModel.currentIndex() && m_queueModel.count() > 0) {
+        togglePlayPause();
+        return;
+    }
+    playQueueRow(row);
+}
+
 void Backend::duplicateQueueRow(int row) {
     if (row < 0 || row >= m_queueModel.count())
         return;

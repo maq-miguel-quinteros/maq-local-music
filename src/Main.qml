@@ -2452,6 +2452,7 @@ ApplicationWindow {
                                         text: qsTr("Shuffle")
                                         flat: !backend.shuffle
                                         highlighted: backend.shuffle
+                                        Material.accent: win.coverAccent
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         implicitWidth: 46
@@ -2470,7 +2471,7 @@ ApplicationWindow {
                                             kind: "shuffle"
                                             color: backend.shuffle
                                                    ? theme.accentForeground
-                                                   : (shuffleButton.hovered ? theme.accent : theme.foreground)
+                                                   : (shuffleButton.hovered ? win.coverAccent : theme.foreground)
                                             strokeWidth: 1.9
                                         }
                                         onClicked: backend.toggleShuffle()
@@ -2500,7 +2501,7 @@ ApplicationWindow {
                                         contentItem: MediaIcon {
                                             kind: "prev"
                                             color: backend.queueCount > 0
-                                                   ? (prevButton.hovered ? theme.accent : theme.foreground)
+                                                   ? (prevButton.hovered ? win.coverAccent : theme.foreground)
                                                    : win.mutedColor
                                         }
                                         onClicked: backend.previousTrack()
@@ -2585,7 +2586,7 @@ ApplicationWindow {
                                         contentItem: MediaIcon {
                                             kind: "next"
                                             color: backend.queueCount > 0
-                                                   ? (nextButton.hovered ? theme.accent : theme.foreground)
+                                                   ? (nextButton.hovered ? win.coverAccent : theme.foreground)
                                                    : win.mutedColor
                                         }
                                         onClicked: backend.nextTrack()
@@ -2600,6 +2601,7 @@ ApplicationWindow {
                                               : (backend.repeatMode === 1 ? qsTr("Repeat All") : qsTr("Repeat"))
                                         flat: backend.repeatMode === 0
                                         highlighted: backend.repeatMode > 0
+                                        Material.accent: win.coverAccent
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         implicitWidth: 46
@@ -2618,7 +2620,7 @@ ApplicationWindow {
                                             kind: backend.repeatMode === 2 ? "repeatOne" : "repeat"
                                             color: backend.repeatMode > 0
                                                    ? theme.accentForeground
-                                                   : (repeatButton.hovered ? theme.accent : theme.foreground)
+                                                   : (repeatButton.hovered ? win.coverAccent : theme.foreground)
                                             strokeWidth: 1.9
                                         }
                                         onClicked: backend.cycleRepeat()
@@ -2746,6 +2748,7 @@ ApplicationWindow {
                             Slider {
                                 id: volumeSlider
                                 objectName: "volumeSlider"
+                                Material.accent: win.coverAccent
                                 anchors.top: volumePercentLabel.bottom
                                 anchors.bottom: muteButton.top
                                 anchors.horizontalCenter: parent.horizontalCenter

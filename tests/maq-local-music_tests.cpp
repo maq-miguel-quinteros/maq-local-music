@@ -1481,24 +1481,24 @@ private slots:
         QVERIFY(folderList);
         QTRY_COMPARE(folderList->property("currentIndex").toInt(), bandRow);
 
-        // Right on a collapsed folder expands it; the cursor stays put and
+        // D on a collapsed folder expands it; the cursor stays put and
         // the committed selection is untouched (preview mode).
-        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_D);
         QTRY_COMPARE(folders->rowCount(), 6);
         QCOMPARE(folders->selectedRow(), bandRow);
         QCOMPARE(folderList->property("currentIndex").toInt(), bandRow);
         QVERIFY(folders->isExpandedAt(bandRow));
 
-        // Right again moves the cursor into the first child, still uncommitted.
-        QTest::keyClick(window, Qt::Key_Right);
+        // D again moves the cursor into the first child, still uncommitted.
+        QTest::keyClick(window, Qt::Key_D);
         QTRY_COMPARE(folderList->property("currentIndex").toInt(), bandRow + 1);
         QCOMPARE(folders->data(folders->index(bandRow + 1), FolderTreeModel::NameRole)
                      .toString(),
                  QStringLiteral("AlbumA"));
         QCOMPARE(folders->selectedRow(), bandRow);
 
-        // Right on a leaf does nothing.
-        QTest::keyClick(window, Qt::Key_Right);
+        // D on a leaf does nothing.
+        QTest::keyClick(window, Qt::Key_D);
         QTest::qWait(100);
         QCOMPARE(folderList->property("currentIndex").toInt(), bandRow + 1);
 
@@ -1506,26 +1506,22 @@ private slots:
         QTest::keyClick(window, Qt::Key_E);
         QTRY_COMPARE(folders->selectedRow(), bandRow + 1);
 
-        // Left on a leaf moves the cursor to the parent without committing.
-        QTest::keyClick(window, Qt::Key_Left);
+        // A on a leaf moves the cursor to the parent without committing.
+        QTest::keyClick(window, Qt::Key_A);
         QTRY_COMPARE(folderList->property("currentIndex").toInt(), bandRow);
         QCOMPARE(folders->selectedRow(), bandRow + 1);
 
-        // Left on the expanded folder collapses it.
-        QTest::keyClick(window, Qt::Key_Left);
+        // A on the expanded folder collapses it.
+        QTest::keyClick(window, Qt::Key_A);
         QTRY_COMPARE(folders->rowCount(), 4);
         QCOMPARE(folderList->property("currentIndex").toInt(), bandRow);
         QVERIFY(!folders->isExpandedAt(bandRow));
 
-        // Left again moves the cursor to the parent folder.
-        QTest::keyClick(window, Qt::Key_Left);
+        // A again moves the cursor to the parent folder.
+        QTest::keyClick(window, Qt::Key_A);
         QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1); // Music root row
 
-        // WASD mirrors the arrows inside the folder pane.
-        QTest::keyClick(window, Qt::Key_D);
-        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 2);
-        QTest::keyClick(window, Qt::Key_A);
-        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1);
+        // W/S move the folder cursor vertically.
         QTest::keyClick(window, Qt::Key_S);
         QTRY_COMPARE(folderList->property("currentIndex").toInt(), 2);
         QTest::keyClick(window, Qt::Key_W);
@@ -1590,31 +1586,29 @@ private slots:
         QTRY_VERIFY(libraryList->property("count").toInt() == 3);
         libraryList->setProperty("currentIndex", 0);
 
-        // Numpad 6 (right) enqueues the current track; 4 (left) dequeues it.
-        QTest::keyClick(window, Qt::Key_6, Qt::KeypadModifier);
+        // Numpad + enqueues the library track; - dequeues it again.
+        QTest::keyClick(window, Qt::Key_Plus, Qt::KeypadModifier);
         QTRY_COMPARE(backend.queueCount(), 1);
-        QTest::keyClick(window, Qt::Key_4, Qt::KeypadModifier);
+        QTest::keyClick(window, Qt::Key_Minus, Qt::KeypadModifier);
         QTRY_COMPARE(backend.queueCount(), 0);
 
-        // Numpad 2 moves down without switching panes (digits keep their
-        // pane-switch meaning only on the top row).
-        window->setProperty("activePane", 0);
-        auto *folderList = item(window->contentItem(), "folderList");
-        QVERIFY(folderList);
-        folderList->setProperty("currentIndex", 0);
-        QTest::keyClick(window, Qt::Key_2, Qt::KeypadModifier);
-        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1);
-        QCOMPARE(window->property("activePane").toInt(), 0);
-
-        // Queue pane: 6/4 move the item and the cursor follows it.
+        // The keypad owns the queue pane: digits move its cursor and switch
+        // the active pane to it, no matter which pane was active before.
         backend.enqueueLibraryRow(0);
         backend.enqueueLibraryRow(1);
         backend.enqueueLibraryRow(2);
         QTRY_COMPARE(backend.queueCount(), 3);
-        window->setProperty("activePane", 2);
+        window->setProperty("activePane", 1);
         auto *queueList = item(window->contentItem(), "queueList");
         QVERIFY(queueList);
         queueList->setProperty("currentIndex", 0);
+        QTest::keyClick(window, Qt::Key_2, Qt::KeypadModifier);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 1);
+        QCOMPARE(window->property("activePane").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_8, Qt::KeypadModifier);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 0);
+
+        // 6/4 move the item and the cursor follows it.
         auto *queueModel = qobject_cast<QueueModel *>(backend.queueModel());
         QVERIFY(queueModel);
         const QString path0 = queueModel->trackAt(0).path;

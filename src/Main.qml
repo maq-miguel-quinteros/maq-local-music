@@ -213,13 +213,13 @@ ApplicationWindow {
         if (libraryList.count <= 0)
             return
         const clamped = Math.max(0, Math.min(libraryList.count - 1, row))
-        // Big jumps animate at wheel-like speed (~900px/s) so the albums
+        // Big jumps animate at wheel-like speed (~600px/s) so the albums
         // visibly pass by; single steps stay snappy.
         if (revealMode !== undefined) {
             const prev = libraryList.currentIndex < 0 ? clamped : libraryList.currentIndex
             const target = revealRow === undefined ? clamped : revealRow
             const px = Math.abs(target - prev) * (backend.libraryModel.trackStripHeight + backend.libraryModel.rowSpacing)
-            libraryList.scrollDuration = Math.max(250, Math.min(2600, Math.round(px / 0.9)))
+            libraryList.scrollDuration = Math.max(250, Math.min(2600, Math.round(px / 0.6)))
         } else {
             libraryList.scrollDuration = 90
         }

@@ -533,13 +533,16 @@ ApplicationWindow {
     function flushDequeuers() {
         const now = Date.now()
         const next = {}
+        const expired = []
         for (const path in pendingDequeues) {
             if (pendingDequeues[path] <= now)
-                backend.dequeueTrackPath(path)
+                expired.push(path)
             else
                 next[path] = pendingDequeues[path]
         }
         pendingDequeues = next
+        if (expired.length > 0)
+            backend.dequeueTrackPaths(expired)
     }
 
     function moveQueueSelection(delta) {

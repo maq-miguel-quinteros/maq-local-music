@@ -480,6 +480,45 @@ void Backend::dequeueTrackPath(const QString &path) {
         removeQueueRow(row);
 }
 
+void Backend::dequeueTrackPaths(const QStringList &paths) {
+    // Batch variant of dequeueTrackPath: one pass over the queue, one state
+    // save, and at most one playback restart instead of one per removed row.
+    const QSet<QString> wanted(paths.begin(), paths.end());
+    if (wanted.isEmpty() || m_queueModel.count() == 0)
+        return;
+    const int prevIndex = m_queueModel.currentIndex();
+    const QString currentPath = prevIndex >= 0 ? m_queueModel.trackAt(prevIndex).path : QString();
+    const bool removedCurrent = !currentPath.isEmpty() && wanted.contains(currentPath);
+    const bool wasPlaying = m_playing;
+
+    for (int row = m_queueModel.count() - 1; row >= 0; --row) {
+        if (wanted.contains(m_queueModel.trackAt(row).path))
+            m_queueModel.removeAt(row);
+    }
+    m_shuffleHistory.clear();
+
+    if (m_queueModel.count() == 0) {
+        m_audio->stop();
+        m_audioLoadedForCurrent = false;
+        m_positionMs = 0;
+        m_durationMs = 0;
+        emit positionChanged();
+        emit durationChanged();
+    } else if (removedCurrent) {
+        const int nextIndex = m_queueModel.currentIndex();
+        if (wasPlaying && nextIndex >= 0) {
+            startActiveTrack(nextIndex);
+        } else {
+            m_audio->stop();
+            m_audioLoadedForCurrent = false;
+            m_positionMs = 0;
+            updateDurationFromCurrentTrack();
+            emit positionChanged();
+        }
+    }
+    saveState();
+}
+
 QStringList Backend::enqueueMissingAlbumForQueueRow(int row) {
     QStringList added;
     if (row < 0 || row >= m_queueModel.count())

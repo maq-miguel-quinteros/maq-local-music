@@ -3,6 +3,7 @@
 #include "models.h"
 #include "scanner.h"
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QUrl>
@@ -36,6 +37,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString currentAlbum READ currentAlbum NOTIFY currentTrackChanged)
     Q_PROPERTY(QString currentPath READ currentPath NOTIFY currentTrackChanged)
     Q_PROPERTY(QUrl currentCoverArtUrl READ currentCoverArtUrl NOTIFY currentTrackChanged)
+    Q_PROPERTY(QString coverColor READ coverColor NOTIFY currentTrackChanged)
     Q_PROPERTY(QStringList currentLyricsLines READ currentLyricsLines NOTIFY lyricsChanged)
     Q_PROPERTY(int currentLyricIndex READ currentLyricIndex NOTIFY lyricsChanged)
     Q_PROPERTY(QVariantList visualizerLevels READ visualizerLevels NOTIFY visualizerLevelsChanged)
@@ -98,6 +100,7 @@ public:
     QString currentAlbum() const;
     QString currentPath() const;
     QUrl currentCoverArtUrl() const;
+    QString coverColor() const;
     QStringList currentLyricsLines() const;
     int currentLyricIndex() const;
     QVariantList visualizerLevels() const { return m_visualizerLevels; }
@@ -228,4 +231,5 @@ private:
     QString m_statusError;
     QVariantList m_visualizerLevels{0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                                     0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    mutable QHash<QString, QString> m_coverColorCache;
 };

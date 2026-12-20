@@ -52,6 +52,18 @@ ApplicationWindow {
     // Paths waiting for their red flash to expire before leaving the queue.
     property var pendingDequeues: ({})
 
+    // Accent blended with the playing cover's dominant color, so the
+    // player subtly follows the album art. Falls back to the theme accent.
+    property color coverAccent: backend.coverColor.length > 0
+                                ? mixColors(theme.accent, Qt.color(backend.coverColor), 0.55)
+                                : theme.accent
+
+    function mixColors(a, b, t) {
+        return Qt.rgba(a.r + (b.r - a.r) * t,
+                       a.g + (b.g - a.g) * t,
+                       a.b + (b.b - a.b) * t, 1)
+    }
+
     ListModel { id: libraryColumns }
 
     function savedColumnWidth(columnId) {
@@ -2521,10 +2533,10 @@ ApplicationWindow {
                                 background: Rectangle {
                                     radius: Math.min(theme.radius, height / 2)
                                     color: playPauseButton.pressed
-                                           ? Qt.darker(theme.accent, 1.15)
+                                           ? Qt.darker(win.coverAccent, 1.15)
                                            : (playPauseButton.hovered
-                                              ? Qt.lighter(theme.accent, 1.18)
-                                              : theme.accent)
+                                              ? Qt.lighter(win.coverAccent, 1.18)
+                                              : win.coverAccent)
                                     Behavior on color { ColorAnimation { duration: 90 } }
                                 }
                                 scale: playPauseButton.hovered ? 1.04 : 1
@@ -2629,6 +2641,7 @@ ApplicationWindow {
                             Slider {
                                 id: seekSlider
                                 objectName: "seekSlider"
+                                Material.accent: win.coverAccent
                                 Layout.fillWidth: true
                                 from: 0
                                 to: Math.max(1, backend.durationMs)
@@ -2862,7 +2875,7 @@ ApplicationWindow {
                                                 width: parent.width
                                                 height: Math.max(2, parent.height * backend.visualizerLevels[index])
                                                 radius: Math.min(3, theme.radius)
-                                                color: theme.accent
+                                                color: win.coverAccent
                                                 Behavior on height { NumberAnimation { duration: 90 } }
                                             }
                                         }

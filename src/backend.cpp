@@ -4,9 +4,11 @@
 #include "portalfilepicker.h"
 #include "qtaudioengine.h"
 
+#include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -199,6 +201,39 @@ QString Backend::currentPath() const {
 QUrl Backend::currentCoverArtUrl() const {
     const QString path = m_queueModel.trackAt(m_queueModel.currentIndex()).coverArtPath;
     return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+}
+
+QString Backend::coverColor() const {
+    const QString path = m_queueModel.trackAt(m_queueModel.currentIndex()).coverArtPath;
+    if (path.isEmpty())
+        return {};
+    const auto cached = m_coverColorCache.constFind(path);
+    if (cached != m_coverColorCache.constEnd())
+        return cached.value();
+
+    QString result;
+    const QImage image(path);
+    if (!image.isNull()) {
+        const QImage small = image.scaled(16, 16, Qt::IgnoreAspectRatio,
+                                          Qt::SmoothTransformation);
+        qint64 r = 0, g = 0, b = 0, n = 0;
+        for (int y = 0; y < small.height(); ++y) {
+            for (int x = 0; x < small.width(); ++x) {
+                const QRgb pixel = small.pixel(x, y);
+                if (qAlpha(pixel) < 128)
+                    continue;
+                r += qRed(pixel);
+                g += qGreen(pixel);
+                b += qBlue(pixel);
+                ++n;
+            }
+        }
+        if (n > 0)
+            result = QColor::fromRgb(int(r / n), int(g / n), int(b / n))
+                         .name(QColor::HexRgb);
+    }
+    m_coverColorCache.insert(path, result);
+    return result;
 }
 
 namespace {

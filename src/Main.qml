@@ -213,12 +213,13 @@ ApplicationWindow {
         if (libraryList.count <= 0)
             return
         const clamped = Math.max(0, Math.min(libraryList.count - 1, row))
-        // Big jumps animate the scroll proportional to the distance so the
-        // move reads as travelling down the list; single steps stay snappy.
+        // Big jumps animate at wheel-like speed (~900px/s) so the albums
+        // visibly pass by; single steps stay snappy.
         if (revealMode !== undefined) {
             const prev = libraryList.currentIndex < 0 ? clamped : libraryList.currentIndex
             const target = revealRow === undefined ? clamped : revealRow
-            libraryList.scrollDuration = Math.max(160, Math.min(700, 160 + Math.abs(target - prev) * 18))
+            const px = Math.abs(target - prev) * (backend.libraryModel.trackStripHeight + backend.libraryModel.rowSpacing)
+            libraryList.scrollDuration = Math.max(250, Math.min(2600, Math.round(px / 0.9)))
         } else {
             libraryList.scrollDuration = 90
         }
@@ -1234,7 +1235,7 @@ ApplicationWindow {
 
                                         Behavior on contentY {
                                             enabled: !libraryList.moving
-                                            NumberAnimation { duration: libraryList.scrollDuration; easing.type: Easing.OutCubic }
+                                            NumberAnimation { duration: libraryList.scrollDuration; easing.type: Easing.InOutQuad }
                                         }
 
                                         // The default one-notch step feels slow in a

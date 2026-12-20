@@ -627,13 +627,20 @@ ApplicationWindow {
     }
 
     // Tracks appended at the end of the queue scroll into view; inserts at
-    // an arbitrary row (drag & drop reorder) leave the scroll alone.
+    // an arbitrary row (drag & drop reorder) leave the scroll alone. The
+    // timer waits for the new delegate to be laid out, otherwise
+    // contentHeight does not include it yet and the view stops one row short.
+    Timer {
+        id: queueScrollToEnd
+        interval: 60
+        onTriggered: queueList.positionViewAtEnd()
+    }
     Connections {
         target: backend.queueModel
         function onRowsInserted(parent, first, last) {
             const inserted = last - first + 1
             if (first === backend.queueModel.count - inserted)
-                queueList.positionViewAtEnd()
+                queueScrollToEnd.restart()
         }
     }
 

@@ -445,6 +445,22 @@ void Backend::dequeueTrackPath(const QString &path) {
         removeQueueRow(row);
 }
 
+QStringList Backend::enqueueMissingAlbumForQueueRow(int row) {
+    QStringList added;
+    if (row < 0 || row >= m_queueModel.count())
+        return added;
+    const QString albumPath = m_queueModel.trackAt(row).path;
+    QStringList missing;
+    for (const Track &track : m_libraryModel.tracksForAlbumPath(albumPath)) {
+        if (queueRowsForPath(track.path).isEmpty())
+            missing.append(track.path);
+    }
+    if (missing.isEmpty())
+        return added;
+    enqueueTrackPathsAtQueuePosition(missing, -1);
+    return missing;
+}
+
 void Backend::enqueueTrackPath(const QString &path) {
     const Track track = m_libraryModel.trackForPath(path);
     if (track.path.isEmpty())

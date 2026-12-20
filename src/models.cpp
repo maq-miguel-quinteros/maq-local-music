@@ -684,6 +684,13 @@ QString LibraryModel::pathAtRow(int row) const {
     return trackAt(row).path;
 }
 
+int LibraryModel::rowForPath(const QString &path) const {
+    const auto it = m_indexByPath.constFind(path);
+    if (it == m_indexByPath.constEnd())
+        return -1;
+    return m_filtered.indexOf(it.value());
+}
+
 bool LibraryModel::albumHeaderAtRow(int row) const {
     if (row < 0 || row >= m_filtered.size())
         return false;

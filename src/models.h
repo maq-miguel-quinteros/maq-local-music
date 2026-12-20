@@ -132,6 +132,7 @@ public:
     qreal contentHeightPx() const { return m_contentHeightPx; }
     Track trackAt(int row) const;
     Q_INVOKABLE QString pathAtRow(int row) const;
+    Q_INVOKABLE int rowForPath(const QString &path) const;
     Q_INVOKABLE bool albumHeaderAtRow(int row) const;
     Q_INVOKABLE int albumFirstRowFor(int row) const;
     Q_INVOKABLE int albumLastRowFor(int row) const;

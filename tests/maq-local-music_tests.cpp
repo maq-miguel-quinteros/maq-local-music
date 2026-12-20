@@ -1664,7 +1664,8 @@ private slots:
         QTest::qWait(1600);
         QCOMPARE(backend.queueRowForPath(libModel->trackAt(0).path), -1);
 
-        // Keypad Insert stays swallowed; keypad Delete clears the queue like
+        // Keypad Insert completes the queue track's album (already complete
+        // here, so nothing is added); keypad Delete clears the queue like
         // the trash button. QTest::keyClick drops these keys, send directly.
         const int countBeforeKeys = backend.queueCount();
         QKeyEvent keypadInsert(QEvent::KeyPress, Qt::Key_Insert, Qt::KeypadModifier);
@@ -1674,6 +1675,22 @@ private slots:
         QKeyEvent keypadDelete(QEvent::KeyPress, Qt::Key_Delete, Qt::KeypadModifier);
         QCoreApplication::sendEvent(window, &keypadDelete);
         QTRY_COMPARE(backend.queueCount(), 0);
+
+        // Keypad Insert/0 completes the album of the current queue track:
+        // Drive and Rush share the "Midnight" album, so queueing Drive and
+        // pressing it appends Rush without repeating Drive.
+        backend.enqueueLibraryRow(1);
+        QTRY_COMPARE(backend.queueCount(), 1);
+        queueList->setProperty("currentIndex", 0);
+        const QString rushPath = libModel->trackAt(2).path;
+        QKeyEvent keypadZero(QEvent::KeyPress, Qt::Key_0, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(window, &keypadZero);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queueModel->trackAt(1).path, rushPath);
+        // A second press finds the album complete and adds nothing.
+        QCoreApplication::sendEvent(window, &keypadZero);
+        QTest::qWait(200);
+        QCOMPARE(backend.queueCount(), 2);
 
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);

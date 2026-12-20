@@ -459,6 +459,31 @@ ApplicationWindow {
         dequeueLibraryRows(libraryRowsForCursorAlbum())
     }
 
+    function completeAlbumFromQueue() {
+        // Numpad Insert: append the album-mates of the current queue track
+        // that are not queued yet.
+        const row = queueList.currentIndex
+        if (row < 0 || row >= backend.queueCount)
+            return
+        const before = backend.queueCount
+        const added = backend.enqueueMissingAlbumForQueueRow(row)
+        const libColors = {}
+        const queueColors = {}
+        if (added.length === 0) {
+            queueColors[row] = "#FFD54F"
+        } else {
+            for (let i = 0; i < added.length; ++i) {
+                const libRow = backend.libraryModel.rowForPath(added[i])
+                if (libRow >= 0)
+                    libColors[libRow] = "#66BB6A"
+                queueColors[before + i] = "#66BB6A"
+            }
+        }
+        mergeFlash("libraryFlash", libColors)
+        mergeFlash("queueFlash", queueColors)
+        flashTimer.restart()
+    }
+
     function flushDequeuers() {
         const now = Date.now()
         const next = {}
@@ -505,6 +530,7 @@ ApplicationWindow {
         if (action === 13) { activePane = 2; return }
         if (action === 16) { return }
         if (action === 17) { backend.clearQueue(); return }
+        if (action === 18) { completeAlbumFromQueue(); return }
         if (action === 9) {
             // In the queue pane '+' duplicates the current row; elsewhere it
             // enqueues the library selection as before.

@@ -137,6 +137,7 @@ public:
     Q_INVOKABLE int queueRowForPath(const QString &path) const;
     Q_INVOKABLE QVariantList queueRowsForPath(const QString &path) const;
     Q_INVOKABLE void dequeueTrackPath(const QString &path);
+    Q_INVOKABLE QStringList enqueueMissingAlbumForQueueRow(int row);
     Q_INVOKABLE void enqueueTrackPath(const QString &path);
     Q_INVOKABLE void enqueueTrackAtQueuePosition(const QString &path, int queuePosition);
     Q_INVOKABLE void enqueueTrackPathsAtQueuePosition(const QStringList &paths, int queuePosition);

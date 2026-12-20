@@ -87,3 +87,21 @@ The working tree was committed and pushed to `main` in the published repository.
 1. Read this file and inspect `git status` before making more edits.
 2. Continue from the existing working tree; the drag tests are in `windowLoadsAndAnswersTheKeyboard` in `tests/maq-local-music_tests.cpp`.
 3. Rebuild with `./bin/build`; run the targeted test methods `scannerParsesFallbackAndFfprobeMetadata`, `libraryModelGroupsAndSummarizesAlbums`, `libraryKeepsCompilationUnderOneAlbumHeader`, `librarySortsByFolderYearAndTrackNumber`, and `windowLoadsAndAnswersTheKeyboard` to validate album grouping, library order, the scrollbar and hover state, column reorder/resize, and library-to-queue drag. Run `./bin/test` for the full suite.
+
+## Hotkeys previas al esquema de navegacion por dispositivo (backup)
+
+Antes del rework vi/numpad (commit ee4e1f4), estas eran todas las hotkeys:
+
+- `?` / `F1` — ayuda; `Q` / `Ctrl+Q` — salir
+- `Space` — play/pause (en carpetas: cargar carpeta)
+- `N` / `P` — siguiente / anterior tema
+- `S` — shuffle (fuera del panel de carpetas); `L` — repeat; `M` — mute
+- `/` / `Ctrl+F` — buscar; `O` / `Ctrl+O` — agregar carpeta; `R` / `F5` — rescan
+- `1/2/3` — foco carpetas/biblioteca/cola
+- `Up/Down` — mover seleccion (cualquier panel); `Left/Right` — contextual
+  (carpetas expandir/colapsar, biblioteca encolar/sacar, cola reordenar)
+- `WASD` — navegacion de carpetas (cursor sin commit); `E` — confirmar carpeta
+- `Shift+Up/Down` — extender seleccion biblioteca; `Ctrl/Shift+click` — multi-select
+- `Return` — activar; `Delete` — quitar de cola; `Shift+C` — limpiar cola
+- Numpad `8/2/4/6` mover, `5` activar, `+`/`-` encolar/sacar, `1/3`,`7/9` page/home/end
+- `Escape` — cerrar ayuda / limpiar busqueda / limpiar seleccion

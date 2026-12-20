@@ -14,11 +14,16 @@
 // Action codes must match the QML switch:
 //   0=up 1=down 2=left 3=right 4=activate 5=pageUp 6=pageDown
 //   7=home 8=end 9=enqueue 10=dequeue 11/12/13=focus pane 0/1/2
+// Keypad 5 moves up (like 8); keypad Enter activates.
 class NumpadFilter : public QObject {
 public:
     void setRoot(QObject *root) { m_root = root; }
 
     static int actionFor(int key, bool keypad) {
+        // Key_Enter is the keypad's Enter key; it does not always carry
+        // KeypadModifier, so it is matched before the keypad check.
+        if (key == Qt::Key_Enter)
+            return 4;
         if (!keypad) {
             if (key == Qt::Key_1) return 11;
             if (key == Qt::Key_2) return 12;
@@ -26,12 +31,11 @@ public:
             return -1;
         }
         switch (key) {
-        case Qt::Key_8: return 0;
+        case Qt::Key_8:
+        case Qt::Key_5: return 0;
         case Qt::Key_2: return 1;
         case Qt::Key_4: return 2;
         case Qt::Key_6: return 3;
-        case Qt::Key_5:
-        case Qt::Key_Enter: return 4;
         case Qt::Key_1: return 5;
         case Qt::Key_3: return 6;
         case Qt::Key_7: return 7;

@@ -496,7 +496,8 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: win.activePane === 0 ? win.commitFolderCursor() : backend.togglePlayPause() }
     Shortcut { sequence: "N"; enabled: !win.typing; onActivated: backend.nextTrack() }
     Shortcut { sequence: "P"; enabled: !win.typing; onActivated: backend.previousTrack() }
-    Shortcut { sequence: "S"; enabled: !win.typing && win.activePane !== 0; onActivated: backend.toggleShuffle() }
+    // "S" used to toggle shuffle but now belongs to the WASD folder
+    // navigation; shuffle stays reachable from the transport buttons.
     Shortcut { sequence: "L"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
     Shortcut { sequence: "M"; enabled: !win.typing; onActivated: backend.toggleMute() }
     Shortcut { sequence: "/"; enabled: !win.typing; onActivated: searchField.forceActiveFocus() }
@@ -509,10 +510,10 @@ ApplicationWindow {
     // digits are not claimed by the Shortcut map.
     Shortcut { sequence: "Up"; enabled: !win.typing; onActivated: { win.activePane = 1; win.moveLibraryCursor(-1) } }
     Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: { win.activePane = 1; win.moveLibraryCursor(1) } }
-    Shortcut { sequence: "W"; enabled: !win.typing && win.activePane === 0; onActivated: win.moveFolderCursor(-1) }
-    Shortcut { sequence: "S"; enabled: !win.typing && win.activePane === 0; onActivated: win.moveFolderCursor(1) }
-    Shortcut { sequence: "A"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoLeft() }
-    Shortcut { sequence: "D"; enabled: !win.typing && win.activePane === 0; onActivated: win.folderGoRight() }
+    Shortcut { sequence: "W"; enabled: !win.typing; onActivated: { win.activePane = 0; win.moveFolderCursor(-1) } }
+    Shortcut { sequence: "S"; enabled: !win.typing; onActivated: { win.activePane = 0; win.moveFolderCursor(1) } }
+    Shortcut { sequence: "A"; enabled: !win.typing; onActivated: { win.activePane = 0; win.folderGoLeft() } }
+    Shortcut { sequence: "D"; enabled: !win.typing; onActivated: { win.activePane = 0; win.folderGoRight() } }
     Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
     Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
     Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibrarySelection() } }
@@ -2634,7 +2635,7 @@ ApplicationWindow {
                 model: [
                     { keys: "Space", action: qsTr("Play or pause; in folders, load the folder under the cursor") },
                     { keys: "N / P", action: qsTr("Next or previous track") },
-                    { keys: "S / L", action: qsTr("Toggle shuffle / cycle repeat") },
+                    { keys: "L", action: qsTr("Cycle repeat") },
                     { keys: "M", action: qsTr("Mute or unmute") },
                     { keys: "1 / 2 / 3", action: qsTr("Focus folders, library, or queue") },
                     { keys: "WASD", action: qsTr("Move around folders") },
@@ -2644,8 +2645,8 @@ ApplicationWindow {
                     { keys: "Up / Down", action: qsTr("Move library selection") },
                     { keys: "Left / Right", action: qsTr("Library: remove from queue / add to queue") },
                     { keys: "Return", action: qsTr("Play selected folder, track, or queue item") },
-                    { keys: "Numpad 8/2/4/6", action: qsTr("Queue: move selection; 4/6 reorder") },
-                    { keys: "Numpad 5", action: qsTr("Play queue item") },
+                    { keys: "Numpad 8/2/5/4/6", action: qsTr("Queue: move selection; 4/6 reorder") },
+                    { keys: "Numpad Enter", action: qsTr("Play queue item") },
                     { keys: "Numpad + / -", action: qsTr("Add/remove library track to queue") },
                     { keys: "Numpad 1/3, 7/9", action: qsTr("Page or jump to first/last row") },
                     { keys: "Delete", action: qsTr("Remove selected item from queue") },

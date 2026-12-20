@@ -1527,6 +1527,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_W);
         QTRY_COMPARE(folderList->property("currentIndex").toInt(), 1);
 
+        // WASD works from any pane: it switches to folders first.
+        window->setProperty("activePane", 1);
+        QTest::keyClick(window, Qt::Key_S);
+        QTRY_COMPARE(window->property("activePane").toInt(), 0);
+        QTRY_COMPARE(folderList->property("currentIndex").toInt(), 2);
+
         QCoreApplication::removeTranslator(&translator);
     }
 
@@ -1605,7 +1611,8 @@ private slots:
         QTest::keyClick(window, Qt::Key_2, Qt::KeypadModifier);
         QTRY_COMPARE(queueList->property("currentIndex").toInt(), 1);
         QCOMPARE(window->property("activePane").toInt(), 2);
-        QTest::keyClick(window, Qt::Key_8, Qt::KeypadModifier);
+        // Numpad 5 also moves up (numpad Enter is the activate key).
+        QTest::keyClick(window, Qt::Key_5, Qt::KeypadModifier);
         QTRY_COMPARE(queueList->property("currentIndex").toInt(), 0);
 
         // 6/4 move the item and the cursor follows it.

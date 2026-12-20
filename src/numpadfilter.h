@@ -17,7 +17,9 @@
 //   16=swallow (reserved) 17=clearQueue (keypad Delete; some keyboards
 //   deliver it as keypad Period when NumLock is on)
 //   18=completeAlbum (keypad Insert; some keyboards deliver it as keypad 0)
-// Keypad 5 moves up (like 8); keypad Enter activates.
+//   19/20=volume up/down (keypad 9/7) 21=mute toggle (keypad 8)
+// Keypad 5 moves up (like 8 did before it became mute); keypad Enter
+// activates.
 class NumpadFilter : public QObject {
 public:
     void setRoot(QObject *root) { m_root = root; }
@@ -34,15 +36,15 @@ public:
             return -1;
         }
         switch (key) {
-        case Qt::Key_8:
         case Qt::Key_5: return 0;
         case Qt::Key_2: return 1;
         case Qt::Key_4: return 2;
         case Qt::Key_6: return 3;
         case Qt::Key_1: return 5;
         case Qt::Key_3: return 6;
-        case Qt::Key_7: return 7;
-        case Qt::Key_9: return 8;
+        case Qt::Key_7: return 20;
+        case Qt::Key_8: return 21;
+        case Qt::Key_9: return 19;
         case Qt::Key_Plus: return 9;
         case Qt::Key_Minus: return 10;
         case Qt::Key_0:

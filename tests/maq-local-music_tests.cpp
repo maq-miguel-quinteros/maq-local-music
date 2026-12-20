@@ -1701,6 +1701,19 @@ private slots:
         QCoreApplication::sendEvent(window, &keypadEnter);
         QTRY_VERIFY(backend.playing());
 
+        // Numpad 9/7 raise and lower the volume; 8 mutes and unmutes,
+        // restoring the volume from before the mute.
+        const double volumeBefore = backend.volume();
+        QTest::keyClick(window, Qt::Key_9, Qt::KeypadModifier);
+        QTRY_VERIFY(qAbs(backend.volume() - (volumeBefore + 0.05)) < 0.001);
+        QTest::keyClick(window, Qt::Key_7, Qt::KeypadModifier);
+        QTRY_VERIFY(qAbs(backend.volume() - volumeBefore) < 0.001);
+        QTest::keyClick(window, Qt::Key_8, Qt::KeypadModifier);
+        QTRY_VERIFY(backend.muted());
+        QTest::keyClick(window, Qt::Key_8, Qt::KeypadModifier);
+        QTRY_VERIFY(!backend.muted());
+        QVERIFY(qAbs(backend.volume() - volumeBefore) < 0.001);
+
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }

@@ -543,6 +543,15 @@ ApplicationWindow {
         if (action === 16) { return }
         if (action === 17) { backend.clearQueue(); return }
         if (action === 18) { completeAlbumFromQueue(); return }
+        if (action === 19) {
+            backend.volume = Math.min(1, backend.volume + 0.05)
+            return
+        }
+        if (action === 20) {
+            backend.volume = Math.max(0, backend.volume - 0.05)
+            return
+        }
+        if (action === 21) { backend.toggleMute(); return }
         if (action === 9) {
             // In the queue pane '+' duplicates the current row; elsewhere it
             // enqueues the library selection as before.

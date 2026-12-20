@@ -136,6 +136,7 @@ public:
     Q_INVOKABLE bool albumHeaderAtRow(int row) const;
     Q_INVOKABLE int albumFirstRowFor(int row) const;
     Q_INVOKABLE int albumLastRowFor(int row) const;
+    Q_INVOKABLE QVariantList artistRowsForRow(int row) const;
     Track trackForPath(const QString &path) const;
     QList<Track> tracksForAlbumPath(const QString &path) const;
     QList<Track> filteredTracks() const;

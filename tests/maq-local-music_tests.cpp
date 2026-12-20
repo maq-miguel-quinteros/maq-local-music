@@ -1714,6 +1714,21 @@ private slots:
         QTRY_VERIFY(!backend.muted());
         QVERIFY(qAbs(backend.volume() - volumeBefore) < 0.001);
 
+        // Numpad * enqueues every album of the artist under the library
+        // cursor, in library order. Drive and Rush share Luna's Midnight
+        // album; Ocean is Solaris.
+        backend.clearQueue();
+        QTRY_COMPARE(backend.queueCount(), 0);
+        libList->setProperty("currentIndex", 1);
+        QTest::keyClick(window, Qt::Key_Asterisk, Qt::KeypadModifier);
+        QTRY_COMPARE(backend.queueCount(), 2);
+        QCOMPARE(queueModel->trackAt(0).path, libModel->trackAt(1).path);
+        QCOMPARE(queueModel->trackAt(1).path, libModel->trackAt(2).path);
+        libList->setProperty("currentIndex", 0);
+        QTest::keyClick(window, Qt::Key_Asterisk, Qt::KeypadModifier);
+        QTRY_COMPARE(backend.queueCount(), 3);
+        QCOMPARE(queueModel->trackAt(2).path, libModel->trackAt(0).path);
+
         qApp->removeEventFilter(&numpad);
         QCoreApplication::removeTranslator(&translator);
     }

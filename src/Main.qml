@@ -420,6 +420,17 @@ ApplicationWindow {
         enqueueLibraryRows(libraryRowsForCursorAlbum())
     }
 
+    function enqueueLibraryArtist() {
+        const row = libraryList.currentIndex
+        if (row < 0)
+            return
+        const artistRows = backend.libraryModel.artistRowsForRow(row)
+        const rows = []
+        for (const r of artistRows)
+            rows.push(Number(r))
+        enqueueLibraryRows(rows)
+    }
+
     function mergeFlash(mapName, colors) {
         const current = mapName === "libraryFlash" ? libraryFlash : queueFlash
         const next = {}
@@ -552,6 +563,7 @@ ApplicationWindow {
             return
         }
         if (action === 21) { backend.toggleMute(); return }
+        if (action === 22) { enqueueLibraryArtist(); return }
         if (action === 9) {
             // In the queue pane '+' duplicates the current row; elsewhere it
             // enqueues the library selection as before.

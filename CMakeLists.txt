@@ -75,7 +75,9 @@ install(TARGETS maq-local-music
   BUNDLE DESTINATION .
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-install(FILES share/maq-local-music.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES share/maq-local-music.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/maq-local-music)
 install(FILES THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/maq-local-music)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  install(FILES share/maq-local-music.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+  install(FILES share/maq-local-music.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+endif()

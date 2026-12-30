@@ -190,21 +190,22 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   Gyan/Homebrew por builds propias de FFmpeg 9.1 desde el archivo oficial
   verificado por SHA-256, sin habilitar GPL/nonfree ni autodetectar librerías
   externas. El ZIP/DMG incluirá la fuente exacta, textos LGPL, configuración
-  efectiva y scripts de build. La compilación local Linux de esos mismos
-  argumentos pasó y `ffmpeg -buildconf` confirma la configuración LGPL sin
-  `--enable-gpl`/`--enable-nonfree`; la siguiente matriz debe confirmar Windows
-  MinGW y macOS ARM64. Los artifacts anteriores todavía contienen builds GPL
-  sin su fuente completa y no deben redistribuirse.
-- **Validado el 2026-12-30**: la ejecución `52676311374` pasó Linux, Windows y
-  macOS. Los artifacts quedaron disponibles con tamaños aproximados de 337 KB
-  para Linux, 126 MB para Windows y 91 MB para macOS.
-- **En curso**: generación de bundles Qt temporales Windows/macOS. Los
-  resultados remotos de compilación, pruebas y empaquetado aún deben
-  confirmarse al ejecutar el workflow. La primera ejecución pasó Linux y
-  mostró que MSVC no acepta los flags GCC y que el link de macOS con Qt 6.8.3
-  no encuentra AGL en el SDK actual. Qt 6.12.1 no ofreció paquetes Windows al
-  runner y Qt Multimedia en Linux requiere `libva-dev`; se actualizó CI a Qt
-  6.10.2, se agregó esa dependencia y se corrigieron los flags de MSVC.
+  efectiva y scripts de build. La compilación local Linux pasó; la ejecución
+  `52760069865` confirmó Linux y Windows MinGW y el ZIP Windows contiene la
+  fuente, licencias y configuración esperadas. El runner macOS quedó en cola y
+  GitHub canceló el job sin iniciarlo, incluso al reintentar; falta validar y
+  generar el DMG nuevo cuando haya runner disponible. Se eliminaron los
+  artifacts Windows/macOS anteriores, que contenían builds GPL sin su fuente
+  completa y no deben redistribuirse.
+- **Ejecución histórica (2026-12-30)**: `52676311374` pasó Linux, Windows y
+  macOS con los bundles anteriores; sus artifacts Windows/macOS fueron
+  eliminados al reemplazarlos por builds FFmpeg desde fuente.
+- **Historial de CI multiplataforma**: los primeros intentos encontraron flags
+  GCC incompatibles con MSVC, un link de macOS/Qt 6.8.3 que no encontraba AGL,
+  falta de paquetes Windows para Qt 6.12.1 y la dependencia Linux
+  `libva-dev`; se fijó Qt 6.10.2, se agregó la dependencia y se corrigieron los
+  flags. Una matriz posterior pasó con los bundles anteriores; la validación
+  LGPL actual se registra arriba.
 - Tratar firma de Windows, Developer ID/notarización de macOS y firma de
   actualizaciones como tareas de distribución posteriores; una beta sin firmar
   debe advertir de sus pasos de instalación y límites.
@@ -215,8 +216,8 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   tres runners/dispositivos, no asumir que un build verde garantiza
   decodificación equivalente.
 
-**Salida:** cada push validable compila los tres targets; releases beta
-reproducibles con artefactos separados.
+**Salida:** el workflow valida los tres targets y, cuando hay runners
+disponibles, genera artifacts separados; releases beta reproducibles.
 
 ### 5. Cerrar la beta multiplataforma
 

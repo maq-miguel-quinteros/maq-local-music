@@ -185,12 +185,45 @@ jobs:
           path: stage/maq-local-music.dmg
           if-no-files-found: error
 
+      - name: Build LGPL FFmpeg tools
+        if: runner.os == 'Linux'
+        run: bash packaging/ffmpeg/build-unix.sh build/ffmpeg
+
       - name: Stage Linux bundle
         if: runner.os == 'Linux'
         run: |
           cmake --install build --prefix stage/usr
           cp LICENSE THIRD_PARTY_NOTICES.md stage/usr/share/licenses/maq-local-music/
+          mkdir -p stage/usr/bin stage/usr/share/licenses/maq-local-music/third-party
+          cp build/ffmpeg/dist/usr/bin/ffmpeg build/ffmpeg/dist/usr/bin/ffprobe stage/usr/bin/
+          chmod +x stage/usr/bin/ffmpeg stage/usr/bin/ffprobe
+          cp -R build/ffmpeg/dist/usr/share/licenses/ffmpeg stage/usr/share/licenses/maq-local-music/third-party/
           tar -C stage -czf maq-local-music-linux-x64.tar.gz usr
+
+      - name: Build Linux AppImage
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          QML_SOURCES_PATHS: ${{ github.workspace }}/src
+          LINUXDEPLOY_OUTPUT_VERSION: linux-x64
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+          export QMAKE="${Qt6_DIR:-${QT_ROOT_DIR}}/bin/qmake"
+          # Build the AppDir with Qt bundled.
+          ./linuxdeploy-x86_64.AppImage             --appdir AppDir             --executable stage/usr/bin/maq-local-music             --desktop-file stage/usr/share/applications/maq-local-music.desktop             --icon-file stage/usr/share/icons/hicolor/scalable/apps/maq-local-music.svg             --plugin qt
+          # Add FFmpeg/FFprobe and license files the app expects beside the binary.
+          mkdir -p AppDir/usr/bin AppDir/usr/share/licenses/maq-local-music/third-party
+          cp stage/usr/bin/ffmpeg stage/usr/bin/ffprobe AppDir/usr/bin/
+          chmod +x AppDir/usr/bin/ffmpeg AppDir/usr/bin/ffprobe
+          cp LICENSE THIRD_PARTY_NOTICES.md AppDir/usr/share/licenses/maq-local-music/
+          cp -R stage/usr/share/licenses/maq-local-music/third-party/ffmpeg             AppDir/usr/share/licenses/maq-local-music/third-party/
+          # Package the AppDir as an AppImage.
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage
+          appimage=$(ls -1 *.AppImage | grep -v '^linuxdeploy' | head -n 1)
+          mv "$appimage" maq-local-music-linux-x64.AppImage
+          chmod +x maq-local-music-linux-x64.AppImage
 
       - name: Verify Linux bundle
         if: runner.os == 'Linux'
@@ -199,10 +232,13 @@ jobs:
           tar -tzf maq-local-music-linux-x64.tar.gz | sort > /tmp/tar-contents.txt
           required=(
             "usr/bin/maq-local-music"
+            "usr/bin/ffmpeg"
+            "usr/bin/ffprobe"
             "usr/share/applications/maq-local-music.desktop"
             "usr/share/icons/hicolor/scalable/apps/maq-local-music.svg"
             "usr/share/licenses/maq-local-music/LICENSE"
             "usr/share/licenses/maq-local-music/THIRD_PARTY_NOTICES.md"
+            "usr/share/licenses/maq-local-music/third-party/ffmpeg/COPYING.LGPLv2.1"
           )
           missing=()
           for f in "${required[@]}"; do
@@ -212,11 +248,20 @@ jobs:
             echo "Missing from tarball: ${missing[*]}" >&2; exit 1
           fi
           echo "Tarball OK — $(wc -l < /tmp/tar-contents.txt) entries, required files present."
+          echo "=== Checking AppImage ==="
+          test -f maq-local-music-linux-x64.AppImage
+          ./maq-local-music-linux-x64.AppImage --appimage-extract >/dev/null
+          for f in             squashfs-root/usr/bin/maq-local-music             squashfs-root/usr/bin/ffmpeg             squashfs-root/usr/bin/ffprobe             squashfs-root/usr/share/licenses/maq-local-music/LICENSE             squashfs-root/usr/share/licenses/maq-local-music/THIRD_PARTY_NOTICES.md; do
+            test -e "$f" || { echo "Missing from AppImage: $f" >&2; exit 1; }
+          done
+          echo "AppImage OK."
 
       - name: Upload Linux bundle
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: maq-local-music-linux-x64
-          path: maq-local-music-linux-x64.tar.gz
+          path: |
+            maq-local-music-linux-x64.tar.gz
+            maq-local-music-linux-x64.AppImage
           if-no-files-found: error

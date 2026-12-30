@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build release
+  release-arch:
+    name: Build Arch release tarball
     runs-on: ubuntu-latest
     container: archlinux:latest
     defaults:
@@ -46,3 +46,74 @@ jobs:
         with:
           files: maq-local-music-${{ github.ref_name }}-x86_64.tar.gz
           generate_release_notes: true
+
+  release-appimage:
+    name: Build Linux AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes dbus libgl1 libva-dev libxkbcommon-x11-0
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.2
+          modules: qtmultimedia
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Test
+        run: dbus-run-session -- ctest --test-dir build --output-on-failure --verbose
+
+      - name: Build LGPL FFmpeg tools
+        run: bash packaging/ffmpeg/build-unix.sh build/ffmpeg
+
+      - name: Stage Linux bundle
+        run: |
+          cmake --install build --prefix stage/usr
+          cp LICENSE THIRD_PARTY_NOTICES.md stage/usr/share/licenses/maq-local-music/
+          mkdir -p stage/usr/bin stage/usr/share/licenses/maq-local-music/third-party
+          cp build/ffmpeg/dist/usr/bin/ffmpeg build/ffmpeg/dist/usr/bin/ffprobe stage/usr/bin/
+          chmod +x stage/usr/bin/ffmpeg stage/usr/bin/ffprobe
+          cp -R build/ffmpeg/dist/usr/share/licenses/ffmpeg stage/usr/share/licenses/maq-local-music/third-party/
+
+      - name: Build Linux AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          QML_SOURCES_PATHS: ${{ github.workspace }}/src
+          LINUXDEPLOY_OUTPUT_VERSION: ${{ github.ref_name }}-x86_64
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+          export QMAKE="${Qt6_DIR:-${QT_ROOT_DIR}}/bin/qmake"
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir AppDir \
+            --executable stage/usr/bin/maq-local-music \
+            --desktop-file stage/usr/share/applications/maq-local-music.desktop \
+            --icon-file stage/usr/share/icons/hicolor/scalable/apps/maq-local-music.svg \
+            --plugin qt
+          mkdir -p AppDir/usr/bin AppDir/usr/share/licenses/maq-local-music/third-party
+          cp stage/usr/bin/ffmpeg stage/usr/bin/ffprobe AppDir/usr/bin/
+          chmod +x AppDir/usr/bin/ffmpeg AppDir/usr/bin/ffprobe
+          cp LICENSE THIRD_PARTY_NOTICES.md AppDir/usr/share/licenses/maq-local-music/
+          cp -R stage/usr/share/licenses/maq-local-music/third-party/ffmpeg \
+            AppDir/usr/share/licenses/maq-local-music/third-party/
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage
+          appimage=$(ls -1 *.AppImage | grep -v '^linuxdeploy' | head -n 1)
+          mv "$appimage" "maq-local-music-${GITHUB_REF_NAME}-x86_64.AppImage"
+          chmod +x "maq-local-music-${GITHUB_REF_NAME}-x86_64.AppImage"
+
+      - name: Publish AppImage
+        uses: softprops/action-gh-release@v2
+        with:
+          files: maq-local-music-${{ github.ref_name }}-x86_64.AppImage
+          fail_on_unmatched_files: true

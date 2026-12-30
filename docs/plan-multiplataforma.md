@@ -6,22 +6,26 @@ Progreso: primera separación del selector de carpetas implementada y validada
 en Linux. Linux conserva el portal y Qt DBus por defecto, mientras
 Windows/macOS compilan con el selector nativo de Qt y sin la integración
 portal. `MAQ_USE_XDG_DESKTOP_PORTAL=OFF` permite compilar y probar también la
-variante nativa en Linux. Los builds y diálogos reales de Windows/macOS siguen
-pendientes de CI y prueba en esos sistemas. `Theme` ahora es común y neutral;
-la lectura de `colors.toml` de Omarchy y el redondeo de Hyprland viven en un
-adaptador Linux separado.
+variante nativa en Linux. `Theme` ahora es común y neutral; la lectura de
+`colors.toml` de Omarchy y el redondeo de Hyprland viven en un adaptador Linux
+separado.
 
 Fase 2 en curso: los atajos QML, el filtro del numpad y los botones de
 transporte ya envían identificadores de comando estables al mismo dispatcher.
 La reasignación/configuración de teclas queda pendiente; primero se valida la
 paridad funcional con los bindings actuales.
 
-Primer paso de despliegue: el ejecutable macOS se genera como `.app` y el
-workflow `Desktop builds` compila en runners Linux/Windows/macOS. En Windows y
-macOS ejecuta las herramientas Qt de despliegue para preparar temporalmente
-un ZIP con runtime Qt y un DMG, respectivamente. Esos paquetes todavía no se
-publican ni incluyen `ffmpeg`/`ffprobe` independientes; faltan pruebas de
-ejecución limpia, avisos/código fuente de dependencias y revisión de licencias.
+Despliegue (estado actual): el workflow `Desktop builds` compila y ejecuta la
+suite en runners Linux/Windows/macOS. Windows genera un ZIP con Qt runtime +
+`ffmpeg`/`ffprobe`; macOS genera un `.app`/`.dmg` con Qt runtime +
+`ffmpeg`/`ffprobe` en `Contents/Resources/bin`; Linux genera un tarball staged
+y un AppImage (con Qt y `ffmpeg`/`ffprobe` incluidos). Los tres jobs verifican
+contenido del bundle antes de subirlo como artifact. Los bundles no se publican
+como release por ese workflow; la firma/notarización (Windows/macOS) y la
+prueba manual en instalaciones limpias siguen pendientes. Los binarios FFmpeg
+incluidos se construyen desde FFmpeg 9.1 (fuente verificada por SHA-256),
+configuración LGPL (sin GPL/nonfree/autodetect), y los bundles incluyen
+licencias, fuente/configuración y script de build.
 
 ## Objetivo
 
@@ -179,24 +183,22 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   reveló que el test usaba rutas POSIX absolutas en Windows y no detectaba el
   artista del fallback; se cambia a una ruta temporal construida con `QDir`.
   Falta confirmar Windows y repetir la matriz completa.
-- Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
-  en macOS y AppImage o paquete Linux más el paquete Arch existente.
+- Publicar artefactos beta por SO: ZIP en Windows, `.dmg` en macOS y AppImage
+  más paquete/tarball Linux (y el flujo Arch existente). **Parcial**: ZIP, DMG,
+  tarball y AppImage se generan como artifacts en CI; faltan publicación beta
+  firmada/notarizada y prueba en instalaciones limpias.
 - **Implementado**: CI genera ZIP Windows con FFmpeg/FFprobe, `.dmg` macOS con
-  herramientas dentro de `Contents/Resources/bin`, y tarball Linux con los
-  archivos instalables. Cada sistema sube su resultado como artifact separado;
-  el workflow no crea releases ni exige cuentas de distribución. `Backend`
-  resuelve primero herramientas junto al ejecutable/app bundle y luego usa
-  `PATH`. **Ajuste de licencia en curso**: se reemplazan los binarios GPLv3 de
-  Gyan/Homebrew por builds propias de FFmpeg 9.1 desde el archivo oficial
-  verificado por SHA-256, sin habilitar GPL/nonfree ni autodetectar librerías
-  externas. El ZIP/DMG incluirá la fuente exacta, textos LGPL, configuración
-  efectiva y scripts de build. La compilación local Linux pasó; la ejecución
-  `52760069865` confirmó Linux y Windows MinGW y el ZIP Windows contiene la
-  fuente, licencias y configuración esperadas. El runner macOS quedó en cola y
-  GitHub canceló el job sin iniciarlo, incluso al reintentar; falta validar y
-  generar el DMG nuevo cuando haya runner disponible. Se eliminaron los
-  artifacts Windows/macOS anteriores, que contenían builds GPL sin su fuente
-  completa y no deben redistribuirse.
+  herramientas dentro de `Contents/Resources/bin`, y en Linux un tarball
+  staged y un AppImage (Qt + FFmpeg/FFprobe incluidos). Cada sistema sube su
+  resultado como artifact separado; el workflow no crea releases ni exige
+  cuentas de distribución. `Backend` resuelve primero herramientas junto al
+  ejecutable/app bundle y luego usa `PATH`. Los FFmpeg/FFprobe redistribuidos se
+  construyen desde FFmpeg 9.1 (archivo oficial verificado por SHA-256), sin
+  habilitar GPL/nonfree ni autodetectar librerías externas. Los bundles incluyen
+  la fuente exacta, textos LGPL, configuración efectiva y scripts de build. El
+  workflow de release (tags `v*`) publica el tarball Arch y el AppImage Linux.
+  Sigue pendiente la prueba manual en instalaciones limpias (Windows/macOS) y
+  la firma/notarización.
 - **Ejecución histórica (2026-12-30)**: `52676311374` pasó Linux, Windows y
   macOS con los bundles anteriores; sus artifacts Windows/macOS fueron
   eliminados al reemplazarlos por builds FFmpeg desde fuente.

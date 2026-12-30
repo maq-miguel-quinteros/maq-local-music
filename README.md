@@ -72,13 +72,14 @@ integration. On Linux, configure with `-DMAQ_USE_XDG_DESKTOP_PORTAL=OFF` to
 use Qt's native folder dialog instead.
 The `Desktop builds` workflow checks compilation on all three desktop systems.
 Windows ZIP and macOS DMG bundles include FFmpeg/FFprobe binaries; Linux CI
-provides a staged tarball and keeps distribution dependencies under the
-package manager. Bundles are uploaded as workflow artifacts and are not GitHub
-releases. The app first resolves `ffprobe` and `ffmpeg` beside the executable
-or inside the macOS app resources, then falls back to `PATH`.
-The Windows/macOS tools are built from the pinned FFmpeg 9.1 source without
-GPL/nonfree options or external libraries; the matching source archive,
-license texts, and build configuration ship inside those bundles.
+produces a staged tarball and an AppImage (with Qt and FFmpeg/FFprobe bundled).
+Bundles are uploaded as workflow artifacts and are not GitHub releases. The app
+first resolves `ffprobe` and `ffmpeg` beside the executable or inside the macOS
+app resources, then falls back to `PATH`.
+The Windows/macOS/Linux bundled FFmpeg tools are built from the pinned FFmpeg
+9.1 source without GPL/nonfree options or external libraries; the matching
+source archive, license texts, and build configuration ship inside those
+bundles.
 Without `ffprobe`, the app still discovers and plays files using their
 filenames and nearby folder artwork, and shows a notice that tags are
 unavailable. Without `ffmpeg`, embedded cover extraction is disabled while

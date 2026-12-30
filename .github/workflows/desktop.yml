@@ -102,6 +102,7 @@ jobs:
           cp "$BREW_PREFIX/bin/ffmpeg" "$APP/Contents/Resources/bin/ffmpeg"
           cp "$BREW_PREFIX/bin/ffprobe" "$APP/Contents/Resources/bin/ffprobe"
           chmod +x "$APP/Contents/Resources/bin/ffmpeg" "$APP/Contents/Resources/bin/ffprobe"
+          mkdir -p "$APP/Contents/Resources/lib"
           dylibbundler -of -b \
             -x "$APP/Contents/Resources/bin/ffmpeg" \
             -d "$APP/Contents/Resources/lib" \

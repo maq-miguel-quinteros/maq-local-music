@@ -186,8 +186,15 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   archivos instalables. Cada sistema sube su resultado como artifact separado;
   el workflow no crea releases ni exige cuentas de distribución. `Backend`
   resuelve primero herramientas junto al ejecutable/app bundle y luego usa
-  `PATH`. Los binarios externos se documentan como GPL; falta obtener y fijar
-  licencias/texto fuente exacto de las builds que se redistribuyan.
+  `PATH`. **Ajuste de licencia en curso**: se reemplazan los binarios GPLv3 de
+  Gyan/Homebrew por builds propias de FFmpeg 9.1 desde el archivo oficial
+  verificado por SHA-256, sin habilitar GPL/nonfree ni autodetectar librerías
+  externas. El ZIP/DMG incluirá la fuente exacta, textos LGPL, configuración
+  efectiva y scripts de build. La compilación local Linux de esos mismos
+  argumentos pasó y `ffmpeg -buildconf` confirma la configuración LGPL sin
+  `--enable-gpl`/`--enable-nonfree`; la siguiente matriz debe confirmar Windows
+  MinGW y macOS ARM64. Los artifacts anteriores todavía contienen builds GPL
+  sin su fuente completa y no deben redistribuirse.
 - **Validado el 2026-12-30**: la ejecución `52676311374` pasó Linux, Windows y
   macOS. Los artifacts quedaron disponibles con tamaños aproximados de 337 KB
   para Linux, 126 MB para Windows y 91 MB para macOS.

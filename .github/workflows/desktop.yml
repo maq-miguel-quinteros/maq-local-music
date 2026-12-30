@@ -64,19 +64,31 @@ jobs:
         if: runner.os == 'Windows'
         run: cmake --install build --prefix stage --config Release
 
+      - name: Set up MinGW for LGPL FFmpeg
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc make diffutils
+
+      - name: Build LGPL FFmpeg tools
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: bash packaging/ffmpeg/build-mingw.sh build/ffmpeg
+
       - name: Stage Windows Qt runtime bundle
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           Copy-Item LICENSE stage/bin/
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
-          Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg"
-          $ffmpegRoot = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
-          Copy-Item "$($ffmpegRoot.FullName)\bin\ffmpeg.exe" stage/bin/
-          Copy-Item "$($ffmpegRoot.FullName)\bin\ffprobe.exe" stage/bin/
+          Copy-Item build/ffmpeg/dist/usr/bin/ffmpeg.exe stage/bin/
+          Copy-Item build/ffmpeg/dist/usr/bin/ffprobe.exe stage/bin/
           Copy-Item THIRD_PARTY_NOTICES.md stage/bin/
+          New-Item -ItemType Directory -Force stage/third-party | Out-Null
+          Copy-Item -Recurse build/ffmpeg/dist/usr/share/licenses/ffmpeg stage/third-party/
           windeployqt --release --qmldir src --dir stage/bin stage/bin/maq-local-music.exe
-          Compress-Archive -Path stage/bin/* -DestinationPath maq-local-music-windows-x64.zip
+          Compress-Archive -Path stage/bin,stage/third-party -DestinationPath maq-local-music-windows-x64.zip
 
       - name: Upload Windows bundle
         if: runner.os == 'Windows'
@@ -97,20 +109,12 @@ jobs:
           mkdir -p "$APP/Contents/Resources"
           cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
           mkdir -p "$APP/Contents/Resources/bin"
-          brew install --quiet ffmpeg dylibbundler
-          BREW_PREFIX="$(brew --prefix)"
-          cp "$BREW_PREFIX/bin/ffmpeg" "$APP/Contents/Resources/bin/ffmpeg"
-          cp "$BREW_PREFIX/bin/ffprobe" "$APP/Contents/Resources/bin/ffprobe"
+          bash packaging/ffmpeg/build-unix.sh build/ffmpeg
+          cp build/ffmpeg/dist/usr/bin/ffmpeg "$APP/Contents/Resources/bin/ffmpeg"
+          cp build/ffmpeg/dist/usr/bin/ffprobe "$APP/Contents/Resources/bin/ffprobe"
           chmod +x "$APP/Contents/Resources/bin/ffmpeg" "$APP/Contents/Resources/bin/ffprobe"
-          mkdir -p "$APP/Contents/Resources/lib"
-          dylibbundler -of -b \
-            -x "$APP/Contents/Resources/bin/ffmpeg" \
-            -d "$APP/Contents/Resources/lib" \
-            -p '@executable_path/../lib/'
-          dylibbundler -of -b \
-            -x "$APP/Contents/Resources/bin/ffprobe" \
-            -d "$APP/Contents/Resources/lib" \
-            -p '@executable_path/../lib/'
+          mkdir -p "$APP/Contents/Resources/third-party"
+          cp -R build/ffmpeg/dist/usr/share/licenses/ffmpeg "$APP/Contents/Resources/third-party/"
           cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
           macdeployqt "$APP" -qmldir=src -dmg
           du -h stage/maq-local-music.dmg

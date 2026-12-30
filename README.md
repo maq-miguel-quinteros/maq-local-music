@@ -76,6 +76,9 @@ provides a staged tarball and keeps distribution dependencies under the
 package manager. Bundles are uploaded as workflow artifacts and are not GitHub
 releases. The app first resolves `ffprobe` and `ffmpeg` beside the executable
 or inside the macOS app resources, then falls back to `PATH`.
+The Windows/macOS tools are built from the pinned FFmpeg 9.1 source without
+GPL/nonfree options or external libraries; the matching source archive,
+license texts, and build configuration ship inside those bundles.
 Without `ffprobe`, the app still discovers and plays files using their
 filenames and nearby folder artwork, and shows a notice that tags are
 unavailable. Without `ffmpeg`, embedded cover extraction is disabled while

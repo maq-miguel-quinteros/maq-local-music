@@ -90,6 +90,31 @@ jobs:
           windeployqt --release --qmldir src --dir stage/bin stage/bin/maq-local-music.exe
           Compress-Archive -Path stage/bin,stage/third-party -DestinationPath maq-local-music-windows-x64.zip
 
+      - name: Verify Windows bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead("maq-local-music-windows-x64.zip")
+          $entries = $zip.Entries | ForEach-Object { $_.FullName }
+          $zip.Dispose()
+          $required = @(
+            "bin/maq-local-music.exe",
+            "bin/ffmpeg.exe",
+            "bin/ffprobe.exe",
+            "bin/LICENSE",
+            "bin/THIRD_PARTY_NOTICES.md"
+          )
+          $missing = @()
+          foreach ($f in $required) {
+            if (-not ($entries -like "*$f")) { $missing += $f }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error "Missing from ZIP: $($missing -join ', ')"
+            exit 1
+          }
+          Write-Host "Bundle OK — $($entries.Count) entries, required files present."
+
       - name: Upload Windows bundle
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -119,6 +144,39 @@ jobs:
           macdeployqt "$APP" -qmldir=src -dmg
           du -h stage/maq-local-music.dmg
 
+      - name: Verify macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          APP="stage/maq-local-music.app"
+          echo "=== Checking required files ==="
+          required=(
+            "$APP/Contents/MacOS/maq-local-music"
+            "$APP/Contents/Resources/bin/ffmpeg"
+            "$APP/Contents/Resources/bin/ffprobe"
+            "$APP/Contents/Resources/LICENSE.txt"
+            "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+            "stage/maq-local-music.dmg"
+          )
+          missing=()
+          for f in "${required[@]}"; do
+            if [[ ! -e "$f" ]]; then missing+=("$f"); fi
+          done
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "Missing: ${missing[*]}" >&2; exit 1
+          fi
+          echo "=== Checking FFmpeg/FFprobe have no unexpected dylib deps ==="
+          for tool in ffmpeg ffprobe; do
+            echo "--- $tool ---"
+            otool -L "$APP/Contents/Resources/bin/$tool" | sed '1d'
+            if otool -L "$APP/Contents/Resources/bin/$tool" | sed '1d' \
+                | grep -Ev '^\s*(/usr/lib/|/System/Library/)'; then
+              echo "Unexpected non-system dylib in $tool" >&2; exit 1
+            fi
+          done
+          echo "=== DMG size ==="
+          du -h stage/maq-local-music.dmg
+          echo "Bundle OK."
+
       - name: Upload macOS disk image
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
@@ -133,6 +191,27 @@ jobs:
           cmake --install build --prefix stage/usr
           cp LICENSE THIRD_PARTY_NOTICES.md stage/usr/share/licenses/maq-local-music/
           tar -C stage -czf maq-local-music-linux-x64.tar.gz usr
+
+      - name: Verify Linux bundle
+        if: runner.os == 'Linux'
+        run: |
+          echo "=== Checking tarball contents ==="
+          tar -tzf maq-local-music-linux-x64.tar.gz | sort > /tmp/tar-contents.txt
+          required=(
+            "usr/bin/maq-local-music"
+            "usr/share/applications/maq-local-music.desktop"
+            "usr/share/icons/hicolor/scalable/apps/maq-local-music.svg"
+            "usr/share/licenses/maq-local-music/LICENSE"
+            "usr/share/licenses/maq-local-music/THIRD_PARTY_NOTICES.md"
+          )
+          missing=()
+          for f in "${required[@]}"; do
+            if ! grep -qF "$f" /tmp/tar-contents.txt; then missing+=("$f"); fi
+          done
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "Missing from tarball: ${missing[*]}" >&2; exit 1
+          fi
+          echo "Tarball OK — $(wc -l < /tmp/tar-contents.txt) entries, required files present."
 
       - name: Upload Linux bundle
         if: runner.os == 'Linux'

@@ -176,9 +176,9 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   dependiente del entorno; Linux y macOS pasan tests y macOS completa el
   staging del `.app`/`.dmg`. Windows compila, pero su proceso de test termina
   con código 1 sin salida útil incluso con CTest verbose; la próxima ejecución
-  capturará el reporte QtTest en un archivo y lo imprimirá tras la ejecución,
-  conservando `-v1` y `QT_QPA_PLATFORM=offscreen`. Falta confirmar Windows y
-  repetir la matriz completa.
+  reveló que el test usaba rutas POSIX absolutas en Windows y no detectaba el
+  artista del fallback; se cambia a una ruta temporal construida con `QDir`.
+  Falta confirmar Windows y repetir la matriz completa.
 - Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
   en macOS y AppImage o paquete Linux más el paquete Arch existente.
 - **En curso**: generación de bundles Qt temporales Windows/macOS. Los

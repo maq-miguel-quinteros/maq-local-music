@@ -261,8 +261,13 @@ private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
     void scannerParsesFallbackAndFfprobeMetadata() {
+        QTemporaryDir fallbackDir;
+        QVERIFY(fallbackDir.isValid());
+        const QString fallbackRoot = fallbackDir.path();
+        const QString fallbackPath = QDir(fallbackRoot).filePath(
+            "Daft Punk/Discovery/01 - One More Time.flac");
         const Track fallback = LibraryScanner::fallbackTrackFromPath(
-            "/music/Daft Punk/Discovery/01 - One More Time.flac", "/music");
+            fallbackPath, fallbackRoot);
         QCOMPARE(fallback.title, QString("One More Time"));
         QCOMPARE(fallback.trackNumber, 1);
         QCOMPARE(fallback.artist, QString("Daft Punk"));

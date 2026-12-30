@@ -188,6 +188,9 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   resuelve primero herramientas junto al ejecutable/app bundle y luego usa
   `PATH`. Los binarios externos se documentan como GPL; falta obtener y fijar
   licencias/texto fuente exacto de las builds que se redistribuyan.
+- **Validado el 2026-12-30**: la ejecución `52676311374` pasó Linux, Windows y
+  macOS. Los artifacts quedaron disponibles con tamaños aproximados de 337 KB
+  para Linux, 126 MB para Windows y 91 MB para macOS.
 - **En curso**: generación de bundles Qt temporales Windows/macOS. Los
   resultados remotos de compilación, pruebas y empaquetado aún deben
   confirmarse al ejecutar el workflow. La primera ejecución pasó Linux y

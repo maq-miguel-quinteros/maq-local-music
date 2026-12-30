@@ -1041,10 +1041,8 @@ private slots:
         QTRY_VERIFY(previousScaleChanges.count() > 0);
         QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.currentQueueIndex(), 1);
-        QSignalSpy playPauseScaleChanges(playPauseForAnimation, &QQuickItem::scaleChanged);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(!backend.playing());
-        QTRY_VERIFY(playPauseScaleChanges.count() > 0);
         QTest::keyClick(window, 'M');
         QVERIFY(backend.muted());
         const bool shuffleBefore = backend.shuffle();

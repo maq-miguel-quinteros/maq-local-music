@@ -169,11 +169,12 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
 - El workflow está configurado para compilar y ejecutar la suite en los tres
   runners. Los fakes de `ffprobe` ahora son un ejecutable auxiliar C++
   portable; las pruebas de Omarchy/Hyprland siguen siendo solo Linux. En la
-  ejecución con Qt 6.10.2, Linux compiló pero falló una aserción que esperaba
-  observar una escala animada transitoria; Windows compiló pero CTest reportó
-  fallo sin incluir el detalle del test. Se cambió la prueba para observar la
-  señal de cambio de escala y CI ahora emite salida de tests detallada.
-  macOS sigue en ejecución; falta volver a correr la matriz con esos ajustes.
+  primera ejecución con Qt 6.10.2, Linux compiló pero falló una aserción sobre
+  una escala animada transitoria. La siguiente ejecución pasó en Linux; macOS
+  falló la aserción de feedback visual de play/pausa y Windows volvió a
+  reportar un fallo de CTest sin detalles del proceso. Se conserva la
+  verificación funcional del toggle y se quita esa aserción visual dependiente
+  del entorno; CI emite salida CTest detallada. Falta repetir la matriz.
 - Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
   en macOS y AppImage o paquete Linux más el paquete Arch existente.
 - **En curso**: generación de bundles Qt temporales Windows/macOS. Los

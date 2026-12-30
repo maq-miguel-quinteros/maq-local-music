@@ -14,11 +14,10 @@ configure_args=(
   --target-os=mingw32
   --arch=x86_64
   --enable-cross-compile
-  --cross-prefix=x86_64-w64-mingw32-
-  --cc=x86_64-w64-mingw32-gcc
-  --ar=x86_64-w64-mingw32-ar
-  --ranlib=x86_64-w64-mingw32-ranlib
-  --nm=x86_64-w64-mingw32-nm
+  --cc=gcc
+  --ar=ar
+  --ranlib=ranlib
+  --nm=nm
   --disable-x86asm
   --disable-gpl
   --disable-nonfree
@@ -64,7 +63,7 @@ fi
 "$dist/usr/bin/ffmpeg.exe" -version
 "$dist/usr/bin/ffprobe.exe" -version
 for tool in ffmpeg.exe ffprobe.exe; do
-  if x86_64-w64-mingw32-objdump -p "$dist/usr/bin/$tool" \
+  if objdump -p "$dist/usr/bin/$tool" \
     | grep -Ei 'DLL Name: (libgcc|libwinpthread|libstdc\+\+)'; then
     echo "Unexpected MinGW runtime dependency in $tool" >&2
     exit 1

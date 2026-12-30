@@ -165,7 +165,7 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
 ### 4. Builds y pruebas por sistema
 
 - **Implementado parcialmente**: `Desktop builds` usa runners
-  `windows-latest`, `macos-latest` y `ubuntu-latest` con Qt 6.12.1.
+  `windows-latest`, `macos-latest` y `ubuntu-latest` con Qt 6.10.2.
 - El workflow está configurado para compilar y ejecutar la suite en los tres
   runners. Los fakes de `ffprobe` ahora son un ejecutable auxiliar C++
   portable; las pruebas de Omarchy/Hyprland siguen siendo solo Linux. Falta
@@ -176,8 +176,9 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   resultados remotos de compilación, pruebas y empaquetado aún deben
   confirmarse al ejecutar el workflow. La primera ejecución pasó Linux y
   mostró que MSVC no acepta los flags GCC y que el link de macOS con Qt 6.8.3
-  no encuentra AGL en el SDK actual. Se cambiaron los flags por compilador y
-  Qt a 6.12.1; falta validar ambos ajustes remotamente.
+  no encuentra AGL en el SDK actual. Qt 6.12.1 no ofreció paquetes Windows al
+  runner y Qt Multimedia en Linux requiere `libva-dev`; se actualizó CI a Qt
+  6.10.2, se agregó esa dependencia y se corrigieron los flags de MSVC.
 - Tratar firma de Windows, Developer ID/notarización de macOS y firma de
   actualizaciones como tareas de distribución posteriores; una beta sin firmar
   debe advertir de sus pasos de instalación y límites.

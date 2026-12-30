@@ -52,6 +52,8 @@ jobs:
 
       - name: Test Windows
         if: runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: .\build\Release\maq-local-music_tests.exe -v1
 
       - name: Install Windows bundle

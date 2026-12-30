@@ -176,7 +176,8 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   dependiente del entorno; Linux y macOS pasan tests y macOS completa el
   staging del `.app`/`.dmg`. Windows compila, pero su proceso de test termina
   con código 1 sin salida útil incluso con CTest verbose; la próxima ejecución
-  invocará QtTest directamente en modo detallado. Falta confirmar Windows y
+  invocará QtTest directamente en modo detallado y con la misma variable
+  `QT_QPA_PLATFORM=offscreen` que CTest aplicaba. Falta confirmar Windows y
   repetir la matriz completa.
 - Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
   en macOS y AppImage o paquete Linux más el paquete Arch existente.

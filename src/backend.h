@@ -68,6 +68,7 @@ public:
     };
     Q_ENUM(RepeatMode)
 
+    static QString resolveMediaTool(const QString &name);
     explicit Backend(AudioEngine *audio = nullptr,
                      FilePicker *picker = nullptr,
                      const QString &stateFile = {},

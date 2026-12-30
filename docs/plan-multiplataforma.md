@@ -181,6 +181,13 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   Falta confirmar Windows y repetir la matriz completa.
 - Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
   en macOS y AppImage o paquete Linux más el paquete Arch existente.
+- **Implementado**: CI genera ZIP Windows con FFmpeg/FFprobe, `.dmg` macOS con
+  herramientas dentro de `Contents/Resources/bin`, y tarball Linux con los
+  archivos instalables. Cada sistema sube su resultado como artifact separado;
+  el workflow no crea releases ni exige cuentas de distribución. `Backend`
+  resuelve primero herramientas junto al ejecutable/app bundle y luego usa
+  `PATH`. Los binarios externos se documentan como GPL; falta obtener y fijar
+  licencias/texto fuente exacto de las builds que se redistribuyan.
 - **En curso**: generación de bundles Qt temporales Windows/macOS. Los
   resultados remotos de compilación, pruebas y empaquetado aún deben
   confirmarse al ejecutar el workflow. La primera ejecución pasó Linux y

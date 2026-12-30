@@ -69,8 +69,22 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item LICENSE stage/bin/
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg"
+          $ffmpegRoot = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
+          Copy-Item "$($ffmpegRoot.FullName)\bin\ffmpeg.exe" stage/bin/
+          Copy-Item "$($ffmpegRoot.FullName)\bin\ffprobe.exe" stage/bin/
+          Copy-Item THIRD_PARTY_NOTICES.md stage/bin/
           windeployqt --release --qmldir src --dir stage/bin stage/bin/maq-local-music.exe
           Compress-Archive -Path stage/bin/* -DestinationPath maq-local-music-windows-x64.zip
+
+      - name: Upload Windows bundle
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maq-local-music-windows-x64
+          path: maq-local-music-windows-x64.zip
+          if-no-files-found: error
 
       - name: Install macOS bundle
         if: runner.os == 'macOS'
@@ -82,5 +96,36 @@ jobs:
           APP="stage/maq-local-music.app"
           mkdir -p "$APP/Contents/Resources"
           cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+          mkdir -p "$APP/Contents/Resources/bin"
+          curl -fL -o /tmp/ffmpeg.zip "https://evermeet.cx/ffmpeg/getrelease/zip"
+          curl -fL -o /tmp/ffprobe.zip "https://evermeet.cx/ffprobe/getrelease/zip"
+          unzip -o /tmp/ffmpeg.zip -d /tmp/ffmpeg
+          unzip -o /tmp/ffprobe.zip -d /tmp/ffprobe
+          cp /tmp/ffmpeg/ffmpeg "$APP/Contents/Resources/bin/ffmpeg"
+          cp /tmp/ffprobe/ffprobe "$APP/Contents/Resources/bin/ffprobe"
+          cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
           macdeployqt "$APP" -qmldir=src -dmg
           du -h stage/maq-local-music.dmg
+
+      - name: Upload macOS disk image
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maq-local-music-macos
+          path: stage/maq-local-music.dmg
+          if-no-files-found: error
+
+      - name: Stage Linux bundle
+        if: runner.os == 'Linux'
+        run: |
+          cmake --install build --prefix stage/usr
+          cp LICENSE THIRD_PARTY_NOTICES.md stage/usr/share/licenses/maq-local-music/
+          tar -C stage -czf maq-local-music-linux-x64.tar.gz usr
+
+      - name: Upload Linux bundle
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maq-local-music-linux-x64
+          path: maq-local-music-linux-x64.tar.gz
+          if-no-files-found: error

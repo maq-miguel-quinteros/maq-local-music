@@ -5,6 +5,7 @@
 #include "qtaudioengine.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -26,6 +27,15 @@ QString cleanDir(const QString &path) {
     while (cleaned.size() > 1 && cleaned.endsWith(QLatin1Char('/')))
         cleaned.chop(1);
     return cleaned;
+}
+
+QString bundledExecutableCandidate(const QString &baseDir, const QString &name) {
+    QString candidate = baseDir + QLatin1Char('/') + name;
+#ifdef Q_OS_WIN
+    candidate += QStringLiteral(".exe");
+#endif
+    const QFileInfo info(candidate);
+    return info.isFile() && info.isExecutable() ? QDir::cleanPath(info.absoluteFilePath()) : QString();
 }
 
 QJsonObject trackToJson(const Track &t) {
@@ -78,6 +88,21 @@ Track trackFromJson(const QJsonObject &o) {
 
 } // namespace
 
+QString Backend::resolveMediaTool(const QString &name) {
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        appDir,
+        appDir + QStringLiteral("/bin"),
+        appDir + QStringLiteral("/../Resources/bin"),
+        appDir + QStringLiteral("/../bin")
+    };
+    for (const QString &candidateDir : candidates) {
+        if (const QString tool = bundledExecutableCandidate(QDir::cleanPath(candidateDir), name); !tool.isEmpty())
+            return tool;
+    }
+    return QStandardPaths::findExecutable(name);
+}
+
 Backend::Backend(AudioEngine *audio,
                  FilePicker *picker,
                  const QString &stateFile,
@@ -92,9 +117,9 @@ Backend::Backend(AudioEngine *audio,
                       ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/state.json")
                       : stateFile),
       m_ffprobe(ffprobeExecutable.isEmpty()
-                    ? QStandardPaths::findExecutable(QStringLiteral("ffprobe"))
+                    ? resolveMediaTool(QStringLiteral("ffprobe"))
                     : ffprobeExecutable),
-      m_ffmpeg(QStandardPaths::findExecutable(QStringLiteral("ffmpeg"))),
+      m_ffmpeg(resolveMediaTool(QStringLiteral("ffmpeg"))),
       m_ffprobeAvailable(ffprobeExecutable.isEmpty()
                              ? !m_ffprobe.isEmpty()
                              : !QStandardPaths::findExecutable(ffprobeExecutable).isEmpty()) {

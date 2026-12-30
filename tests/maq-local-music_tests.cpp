@@ -260,6 +260,21 @@ class MaqLocalMusicTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
+    void resolvesAppBundledMediaTools() {
+        const QString appDir = QCoreApplication::applicationDirPath();
+        QString suffix;
+#ifdef Q_OS_WIN
+        suffix = QStringLiteral(".exe");
+#endif
+        const QString source = appDir + QStringLiteral("/maq-local-music_fake_ffprobe") + suffix;
+        const QString destination = appDir + QStringLiteral("/ffprobe") + suffix;
+        QVERIFY(QFile::exists(source));
+        QVERIFY(QFile::remove(destination) || !QFile::exists(destination));
+        QVERIFY(QFile::copy(source, destination));
+        QCOMPARE(Backend::resolveMediaTool(QStringLiteral("ffprobe")), QDir::cleanPath(destination));
+        QVERIFY(QFile::remove(destination));
+    }
+
     void scannerParsesFallbackAndFfprobeMetadata() {
         QTemporaryDir fallbackDir;
         QVERIFY(fallbackDir.isValid());

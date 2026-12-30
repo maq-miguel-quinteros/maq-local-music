@@ -97,12 +97,19 @@ jobs:
           mkdir -p "$APP/Contents/Resources"
           cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
           mkdir -p "$APP/Contents/Resources/bin"
-          curl -fL -o /tmp/ffmpeg.zip "https://evermeet.cx/ffmpeg/getrelease/zip"
-          curl -fL -o /tmp/ffprobe.zip "https://evermeet.cx/ffprobe/getrelease/zip"
-          unzip -o /tmp/ffmpeg.zip -d /tmp/ffmpeg
-          unzip -o /tmp/ffprobe.zip -d /tmp/ffprobe
-          cp /tmp/ffmpeg/ffmpeg "$APP/Contents/Resources/bin/ffmpeg"
-          cp /tmp/ffprobe/ffprobe "$APP/Contents/Resources/bin/ffprobe"
+          brew install --quiet ffmpeg dylibbundler
+          BREW_PREFIX="$(brew --prefix)"
+          cp "$BREW_PREFIX/bin/ffmpeg" "$APP/Contents/Resources/bin/ffmpeg"
+          cp "$BREW_PREFIX/bin/ffprobe" "$APP/Contents/Resources/bin/ffprobe"
+          chmod +x "$APP/Contents/Resources/bin/ffmpeg" "$APP/Contents/Resources/bin/ffprobe"
+          dylibbundler -of -b \
+            -x "$APP/Contents/Resources/bin/ffmpeg" \
+            -d "$APP/Contents/Resources/lib" \
+            -p '@executable_path/../lib/'
+          dylibbundler -of -b \
+            -x "$APP/Contents/Resources/bin/ffprobe" \
+            -d "$APP/Contents/Resources/lib" \
+            -p '@executable_path/../lib/'
           cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
           macdeployqt "$APP" -qmldir=src -dmg
           du -h stage/maq-local-music.dmg

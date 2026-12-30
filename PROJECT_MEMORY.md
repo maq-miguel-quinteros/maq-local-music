@@ -1,6 +1,6 @@
 # Project memory
 
-Last updated: 2026-12-19
+Last updated: 2026-12-29
 
 ## Project
 
@@ -56,6 +56,13 @@ The current build has an expanded library table, whole-album grouping, fast whee
 
 ## Distribution
 
+- **Portabilidad Windows/macOS/Linux (plan 2026-12-29)**: se conserva C++/Qt 6/Qt Quick y se prepara una beta mediante adaptadores de plataforma, comandos estables, tokens de tema desacoplados y una matriz CI. Skins/plugins quedan fuera de la beta. El plan por fases y los criterios están en `docs/plan-multiplataforma.md`. `maq-cinema-screenwriter` sirve de referencia para separar frontend/backend y documentar, pero usa Tauri/React/Rust y su workflow actual solo acredita Linux; no implica portabilidad ya demostrada.
+- **Alcance beta multiplataforma aclarado (2026-12-29)**: beta básica con reproductor y navegación por teclado, sin skins ni plugins. La arquitectura debe mantener separadas la lógica común y las integraciones por SO y evitar acoplamientos que bloqueen extensiones futuras, pero no se implementarán formatos, API ni loaders de skins/plugins antes de la beta. El plan refleja este alcance.
+- **Primera adaptación de plataforma (2026-12-29)**: `FilePicker` tiene una fábrica de plataforma: Linux conserva xdg-desktop-portal/Qt DBus y Windows/macOS usan QFileDialog nativo sin compilar la integración portal. `QApplication`/Qt Widgets se usa para los diálogos nativos. `MAQ_USE_XDG_DESKTOP_PORTAL=OFF` prueba la variante nativa en Linux. Build y suite completa pasan localmente; Windows/macOS aún requieren CI y prueba real.
+- **Separación de tema (2026-12-29)**: `Theme` contiene la paleta neutral y propiedades consumidas por QML. `OmarchyThemeAdapter` y su código de `colors.toml`/Hyprland se compilan solo en Linux; la paleta y el radio se aplican mediante `Theme::applySystemTheme`. Las pruebas Linux de fallback, paleta y eventos Hyprland pasan; Windows/macOS todavía requieren build de CI.
+- **Herramientas multimedia y rutas (2026-12-29, en curso)**: los datos persistentes y las carátulas ya usan `QStandardPaths::AppDataLocation`, y la carpeta inicial usa `MusicLocation`. Backend detecta `ffprobe`/`ffmpeg` por `PATH`; si faltan, muestra un aviso localizado y sigue descubriendo/reproduciendo usando nombres y carátulas de carpeta. Aún no se empaquetan los ejecutables ni se han probado Windows/macOS.
+- **Primer paso de distribución Qt (2026-12-29, en curso)**: el target macOS es `.app`; `Desktop builds` configura/build/test en runners Linux, Windows y macOS, y usa `windeployqt`/`macdeployqt` para preparar bundles Windows/macOS en el runner. No publica artefactos. Los tests usan un ejecutable auxiliar C++ portable para simular `ffprobe`; los tests de Omarchy siguen limitados a Linux. Aún faltan bundles `ffmpeg`/`ffprobe`, ejecución limpia, avisos/código fuente de terceros, revisión de licencias y empaquetado Linux universal.
+- **Fase 2 de portabilidad (2026-12-29, en curso)**: `Main.qml::executeCommand` centraliza identificadores estables usados por shortcuts, numpad y botones de transporte, separando el comando de su tecla. Reasignación/configuración de bindings no está implementada todavía; se decide después de validar layouts y conflictos reales. Pruebas verifican navegación por teclado y paridad de C/X con los botones.
 - The project is published at `https://github.com/maq-miguel-quinteros/maq-local-music` on the `main` branch, under the MIT license.
 - `install.sh` downloads the source tarball for `REF` (default `main`), builds it in a temporary directory and installs it under `PREFIX` (default `~/.local`). It refuses to overwrite a running app. `--uninstall` removes the binary, desktop entry, icon and license, leaving music, queue and app data untouched.
 - The documented install/update one-liner is `curl -fsSL https://raw.githubusercontent.com/maq-miguel-quinteros/maq-local-music/main/install.sh | bash`; running it again updates the installed copy.

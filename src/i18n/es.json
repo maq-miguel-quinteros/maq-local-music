@@ -32,6 +32,8 @@
   "Folder does not exist: %1": "La carpeta no existe: %1",
   "Folders": "Carpetas",
   "Format unavailable": "Formato no disponible",
+  "ffmpeg not found. Embedded cover art extraction is disabled.": "No se encontró ffmpeg. Se desactivó la extracción de carátulas incrustadas.",
+  "ffprobe not found. Showing filenames and folder artwork; install FFmpeg for tags.": "No se encontró ffprobe. Se muestran nombres de archivo y carátulas de carpeta; instala FFmpeg para leer etiquetas.",
   "Keyboard Shortcuts": "Atajos de teclado",
   "Library": "Biblioteca",
   "Library: first/last track": "Biblioteca: primer/último tema",

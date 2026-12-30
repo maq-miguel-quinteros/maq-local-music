@@ -32,6 +32,8 @@
   "Folder does not exist: %1": "Folder does not exist: %1",
   "Folders": "Folders",
   "Format unavailable": "Format unavailable",
+  "ffmpeg not found. Embedded cover art extraction is disabled.": "ffmpeg not found. Embedded cover art extraction is disabled.",
+  "ffprobe not found. Showing filenames and folder artwork; install FFmpeg for tags.": "ffprobe not found. Showing filenames and folder artwork; install FFmpeg for tags.",
   "Keyboard Shortcuts": "Keyboard Shortcuts",
   "Library": "Library",
   "Library: first/last track": "Library: first/last track",

@@ -1,7 +1,7 @@
 #include "backend.h"
 
 #include "audioengine.h"
-#include "portalfilepicker.h"
+#include "filepicker.h"
 #include "qtaudioengine.h"
 
 #include <QColor>
@@ -87,11 +87,17 @@ Backend::Backend(AudioEngine *audio,
                  QObject *parent)
     : QObject(parent),
       m_audio(audio ? audio : new QtAudioEngine(this)),
-      m_picker(picker ? picker : new PortalFilePicker(this)),
+      m_picker(picker ? picker : createDefaultFilePicker(this)),
       m_stateFile(stateFile.isEmpty()
                       ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/state.json")
                       : stateFile),
-      m_ffprobe(ffprobeExecutable) {
+      m_ffprobe(ffprobeExecutable.isEmpty()
+                    ? QStandardPaths::findExecutable(QStringLiteral("ffprobe"))
+                    : ffprobeExecutable),
+      m_ffmpeg(QStandardPaths::findExecutable(QStringLiteral("ffmpeg"))),
+      m_ffprobeAvailable(ffprobeExecutable.isEmpty()
+                             ? !m_ffprobe.isEmpty()
+                             : !QStandardPaths::findExecutable(ffprobeExecutable).isEmpty()) {
     if (!m_audio->parent())
         m_audio->setParent(this);
     if (!m_picker->parent())
@@ -399,7 +405,19 @@ void Backend::rescan() {
     emit scanningChanged();
     const QString artworkDirectory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                                      + QStringLiteral("/artwork");
-    m_scanner.startScan(m_rootFolders, m_libraryModel.cachedTracksByPath(), m_ffprobe, artworkDirectory);
+    m_scanner.startScan(m_rootFolders, m_libraryModel.cachedTracksByPath(), m_ffprobe, artworkDirectory, m_ffmpeg);
+}
+
+QString Backend::mediaToolsNotice() const {
+    if (m_rootFolders.isEmpty())
+        return {};
+
+    QStringList notices;
+    if (!m_ffprobeAvailable)
+        notices.append(tr("ffprobe not found. Showing filenames and folder artwork; install FFmpeg for tags."));
+    if (m_ffmpeg.isEmpty())
+        notices.append(tr("ffmpeg not found. Embedded cover art extraction is disabled."));
+    return notices.join(QLatin1Char('\n'));
 }
 
 void Backend::selectFolderRow(int row) {

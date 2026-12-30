@@ -35,6 +35,8 @@
   "Folder does not exist: %1": "المجلد غير موجود: %1",
   "Folders": "المجلدات",
   "Format unavailable": "التنسيق غير متاح",
+  "ffmpeg not found. Embedded cover art extraction is disabled.": "لم يتم العثور على ffmpeg. تم تعطيل استخراج صورة الغلاف المضمنة.",
+  "ffprobe not found. Showing filenames and folder artwork; install FFmpeg for tags.": "لم يتم العثور على ffprobe. ستظهر أسماء الملفات وصور أغلفة المجلدات؛ ثبّت FFmpeg لقراءة الوسوم.",
   "Keyboard Shortcuts": "اختصارات لوحة المفاتيح",
   "Library": "المكتبة",
   "Lyrics": "كلمات الأغنية",

@@ -280,7 +280,8 @@ Track LibraryScanner::parseFfprobeOutput(const Track &base, const QByteArray &js
 }
 
 void LibraryScanner::startScan(const QStringList &roots, const QHash<QString, Track> &cachedByPath,
-                               const QString &ffprobeExecutable, const QString &artworkDirectory) {
+                               const QString &ffprobeExecutable, const QString &artworkDirectory,
+                               const QString &ffmpegExecutable) {
     cancel();
     const quint64 generation = ++m_generation;
     auto cancelled = std::make_shared<std::atomic_bool>(false);
@@ -289,7 +290,9 @@ void LibraryScanner::startScan(const QStringList &roots, const QHash<QString, Tr
     const QString ffprobe = ffprobeExecutable.isEmpty()
         ? QStandardPaths::findExecutable(QStringLiteral("ffprobe"))
         : ffprobeExecutable;
-    const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+    const QString ffmpeg = ffmpegExecutable.isEmpty()
+        ? QStandardPaths::findExecutable(QStringLiteral("ffmpeg"))
+        : ffmpegExecutable;
 
     QPointer<LibraryScanner> guard(this);
     Q_UNUSED(QtConcurrent::run([guard, generation, roots, cachedByPath, ffprobe, ffmpeg, artworkDirectory, cancelled]() {

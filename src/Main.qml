@@ -640,7 +640,7 @@ ApplicationWindow {
     // NumpadFilter routes the layout-specific º key here.
     function focusSearch() {
         if (!typing)
-            searchField.forceActiveFocus()
+            executeCommand("search.focus")
     }
 
     // NumpadFilter asks this before eating a keypad key, so digits still
@@ -649,72 +649,12 @@ ApplicationWindow {
         return typing || help.opened
     }
 
-    // Numpad actions routed from NumpadFilter (src/numpadfilter.h). The
-    // keypad owns the queue pane: navigation keys move its cursor, 4/6
-    // reorder the track under it, and Enter plays it.
-    function numpadAction(action) {
+    // NumpadFilter maps physical keys to the same stable command IDs used by
+    // the rest of the app, keeping the keyboard layout separate from behavior.
+    function numpadAction(commandId) {
         if (numpadBlocked())
             return
-        if (action === 11) { activePane = 0; return }
-        if (action === 12) { activePane = 1; return }
-        if (action === 13) { activePane = 2; return }
-        if (action === 16) { return }
-        if (action === 17) { backend.clearQueue(); return }
-        if (action === 18) { completeAlbumFromQueue(); return }
-        if (action === 19) {
-            backend.volume = Math.min(1, backend.volume + 0.05)
-            return
-        }
-        if (action === 20) {
-            backend.volume = Math.max(0, backend.volume - 0.05)
-            return
-        }
-        if (action === 21) { backend.toggleMute(); return }
-        if (action === 22) { enqueueLibraryArtist(); return }
-        if (action === 23) { dequeueLibraryArtist(); return }
-        if (action === 24) { backend.seek(backend.positionMs - 5000); return }
-        if (action === 25) { backend.seek(backend.positionMs + 5000); return }
-        if (action === 9) {
-            // In the queue pane '+' duplicates the current row; elsewhere it
-            // enqueues the library selection as before.
-            if (activePane === 2 && queueList.currentIndex >= 0) {
-                const row = queueList.currentIndex
-                backend.duplicateQueueRow(row)
-                mergeFlash("queueFlash", { [row + 1]: "#66BB6A" })
-                flashTimer.restart()
-            } else {
-                enqueueSelection()
-            }
-            return
-        }
-        if (action === 10) {
-            if (activePane === 1)
-                dequeueLibrarySelection()
-            else if (activePane === 2 && queueList.currentIndex >= 0)
-                backend.removeQueueRow(queueList.currentIndex)
-            return
-        }
-        activePane = 2
-        if (action === 4) {
-            if (queueList.currentIndex >= 0)
-                backend.togglePlayQueueRow(queueList.currentIndex)
-        } else if (action === 0) {
-            moveQueueCursor(-1)
-        } else if (action === 1) {
-            moveQueueCursor(1)
-        } else if (action === 2) {
-            moveQueueSelection(-1)
-        } else if (action === 3) {
-            moveQueueSelection(1)
-        } else if (action === 5) {
-            moveQueueCursor(-10)
-        } else if (action === 6) {
-            moveQueueCursor(10)
-        } else if (action === 7) {
-            jumpQueueCursor(-1)
-        } else if (action === 8) {
-            jumpQueueCursor(1)
-        }
+        executeCommand(commandId)
     }
 
     function clearLibrarySelection() {
@@ -866,6 +806,98 @@ ApplicationWindow {
         }
     }
 
+    function executeCommand(commandId) {
+        switch (commandId) {
+        case "app.quit": Qt.quit(); break
+        case "help.toggle": help.opened ? help.close() : help.open(); break
+        case "search.focus": searchField.forceActiveFocus(); break
+        case "playback.toggle": animatePlayPauseKey(); backend.togglePlayPause(); break
+        case "track.next": animateTrackSkip(true); backend.nextTrack(); break
+        case "track.previous": animateTrackSkip(false); backend.previousTrack(); break
+        case "shuffle.toggle": backend.toggleShuffle(); break
+        case "repeat.cycle": backend.cycleRepeat(); break
+        case "volume.mute": backend.toggleMute(); break
+        case "volume.raise": backend.volume = Math.min(1, backend.volume + 0.05); break
+        case "volume.lower": backend.volume = Math.max(0, backend.volume - 0.05); break
+        case "music.addFolder": backend.chooseMusicFolder(); break
+        case "library.rescan": backend.rescan(); break
+        case "pane.focusFolders": activePane = 0; break
+        case "pane.focusLibrary": activePane = 1; break
+        case "pane.focusQueue": activePane = 2; break
+        case "folder.cursor.up": activePane = 0; moveFolderCursor(-1); break
+        case "folder.cursor.down": activePane = 0; moveFolderCursor(1); break
+        case "folder.cursor.left": activePane = 0; folderGoLeft(); break
+        case "folder.cursor.right": activePane = 0; folderGoRight(); break
+        case "folder.load": commitFolderCursor(); break
+        case "library.cursor.up": activePane = 1; moveLibraryCursor(-1); break
+        case "library.cursor.down": activePane = 1; moveLibraryCursor(1); break
+        case "library.selection.extendUp": extendLibrarySelection(-1); break
+        case "library.selection.extendDown": extendLibrarySelection(1); break
+        case "library.enqueueSelection": activePane = 1; enqueueLibrarySelection(); break
+        case "library.dequeueSelection": activePane = 1; dequeueLibrarySelection(); break
+        case "library.pageUp": activePane = 1; libraryPageUp(); break
+        case "library.pageDown": activePane = 1; libraryPageDown(); break
+        case "library.first": activePane = 1; libraryJumpHome(); break
+        case "library.last": activePane = 1; libraryJumpEnd(); break
+        case "selection.activate": activateSelection(); break
+        case "library.enqueueAlbum": activePane = 1; enqueueLibraryAlbum(); break
+        case "selection.delete":
+            if (activePane === 2)
+                backend.removeQueueRow(queueList.currentIndex)
+            else if (activePane === 1)
+                dequeueLibraryAlbum()
+            break
+        case "queue.clear": backend.clearQueue(); break
+        case "selection.cancel":
+            if (help.opened) {
+                help.close()
+            } else if (typing) {
+                if (searchField.text.length > 0)
+                    searchField.clear()
+                else
+                    searchField.focus = false
+            } else {
+                clearLibrarySelection()
+            }
+            break
+        case "queue.item.activate":
+            activePane = 2
+            if (queueList.currentIndex >= 0)
+                backend.togglePlayQueueRow(queueList.currentIndex)
+            break
+        case "queue.cursor.up": activePane = 2; moveQueueCursor(-1); break
+        case "queue.cursor.down": activePane = 2; moveQueueCursor(1); break
+        case "queue.cursor.pageUp": activePane = 2; moveQueueCursor(-10); break
+        case "queue.cursor.pageDown": activePane = 2; moveQueueCursor(10); break
+        case "queue.cursor.first": activePane = 2; jumpQueueCursor(-1); break
+        case "queue.cursor.last": activePane = 2; jumpQueueCursor(1); break
+        case "queue.item.moveUp": activePane = 2; moveQueueSelection(-1); break
+        case "queue.item.moveDown": activePane = 2; moveQueueSelection(1); break
+        case "queue.completeAlbum": activePane = 2; completeAlbumFromQueue(); break
+        case "queue.enqueueOrDuplicate":
+            if (activePane === 2 && queueList.currentIndex >= 0) {
+                const row = queueList.currentIndex
+                backend.duplicateQueueRow(row)
+                mergeFlash("queueFlash", { [row + 1]: "#66BB6A" })
+                flashTimer.restart()
+            } else {
+                enqueueSelection()
+            }
+            break
+        case "queue.dequeueOrRemove":
+            if (activePane === 1)
+                dequeueLibrarySelection()
+            else if (activePane === 2 && queueList.currentIndex >= 0)
+                backend.removeQueueRow(queueList.currentIndex)
+            break
+        case "artist.enqueue": enqueueLibraryArtist(); break
+        case "artist.dequeue": dequeueLibraryArtist(); break
+        case "playback.seekBackward": backend.seek(backend.positionMs - 5000); break
+        case "playback.seekForward": backend.seek(backend.positionMs + 5000); break
+        default: console.warn("Unknown command:", commandId)
+        }
+    }
+
     function enqueueSelection() {
         if (activePane === 0 && folderList.currentIndex >= 0) {
             backend.enqueueFolderRow(folderList.currentIndex)
@@ -874,66 +906,50 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: { win.animatePlayPauseKey(); backend.togglePlayPause() } }
-    Shortcut { sequence: "C"; enabled: !win.typing; onActivated: { win.animateTrackSkip(true); backend.nextTrack() } }
-    Shortcut { sequence: "X"; enabled: !win.typing; onActivated: { win.animateTrackSkip(false); backend.previousTrack() } }
-    Shortcut { sequence: "Z"; enabled: !win.typing; onActivated: backend.toggleShuffle() }
-    Shortcut { sequence: "V"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
-    Shortcut { sequence: "M"; enabled: !win.typing; onActivated: backend.toggleMute() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: searchField.forceActiveFocus() }
-    Shortcut { sequence: "O"; enabled: !win.typing; onActivated: backend.chooseMusicFolder() }
-    Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseMusicFolder() }
-    Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.rescan() }
-    Shortcut { sequence: "F5"; onActivated: backend.rescan() }
+    Shortcut { sequence: "?"; enabled: !win.typing; onActivated: win.executeCommand("help.toggle") }
+    Shortcut { sequence: "F1"; onActivated: win.executeCommand("help.toggle") }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.executeCommand("app.quit") }
+    Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: win.executeCommand("playback.toggle") }
+    Shortcut { sequence: "C"; enabled: !win.typing; onActivated: win.executeCommand("track.next") }
+    Shortcut { sequence: "X"; enabled: !win.typing; onActivated: win.executeCommand("track.previous") }
+    Shortcut { sequence: "Z"; enabled: !win.typing; onActivated: win.executeCommand("shuffle.toggle") }
+    Shortcut { sequence: "V"; enabled: !win.typing; onActivated: win.executeCommand("repeat.cycle") }
+    Shortcut { sequence: "M"; enabled: !win.typing; onActivated: win.executeCommand("volume.mute") }
+    Shortcut { sequence: "Ctrl+F"; onActivated: win.executeCommand("search.focus") }
+    Shortcut { sequence: "O"; enabled: !win.typing; onActivated: win.executeCommand("music.addFolder") }
+    Shortcut { sequence: "Ctrl+O"; onActivated: win.executeCommand("music.addFolder") }
+    Shortcut { sequence: "R"; enabled: !win.typing; onActivated: win.executeCommand("library.rescan") }
+    Shortcut { sequence: "F5"; onActivated: win.executeCommand("library.rescan") }
     // Pane switching on 1/2/3 lives in NumpadFilter (top row) so keypad
     // digits are not claimed by the Shortcut map.
-    Shortcut { sequence: "Up"; enabled: !win.typing; onActivated: { win.activePane = 1; win.moveLibraryCursor(-1) } }
-    Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: { win.activePane = 1; win.moveLibraryCursor(1) } }
-    Shortcut { sequence: "W"; enabled: !win.typing; onActivated: { win.activePane = 0; win.moveFolderCursor(-1) } }
-    Shortcut { sequence: "S"; enabled: !win.typing; onActivated: { win.activePane = 0; win.moveFolderCursor(1) } }
-    Shortcut { sequence: "A"; enabled: !win.typing; onActivated: { win.activePane = 0; win.folderGoLeft() } }
-    Shortcut { sequence: "D"; enabled: !win.typing; onActivated: { win.activePane = 0; win.folderGoRight() } }
-    Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(-1) }
-    Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.extendLibrarySelection(1) }
-    Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibrarySelection() } }
-    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: { win.activePane = 1; win.dequeueLibrarySelection() } }
-    Shortcut { sequence: "PgDown"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageDown() } }
-    Shortcut { sequence: "PgUp"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryPageUp() } }
-    Shortcut { sequence: "Home"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpHome() } }
-    Shortcut { sequence: "End"; enabled: !win.typing; onActivated: { win.activePane = 1; win.libraryJumpEnd() } }
-    Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.activateSelection() }
-    Shortcut { sequence: "E"; enabled: !win.typing && win.activePane === 0; onActivated: win.commitFolderCursor() }
-    Shortcut { sequence: "Insert"; enabled: !win.typing; onActivated: { win.activePane = 1; win.enqueueLibraryAlbum() } }
+    Shortcut { sequence: "Up"; enabled: !win.typing; onActivated: win.executeCommand("library.cursor.up") }
+    Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: win.executeCommand("library.cursor.down") }
+    Shortcut { sequence: "W"; enabled: !win.typing; onActivated: win.executeCommand("folder.cursor.up") }
+    Shortcut { sequence: "S"; enabled: !win.typing; onActivated: win.executeCommand("folder.cursor.down") }
+    Shortcut { sequence: "A"; enabled: !win.typing; onActivated: win.executeCommand("folder.cursor.left") }
+    Shortcut { sequence: "D"; enabled: !win.typing; onActivated: win.executeCommand("folder.cursor.right") }
+    Shortcut { sequence: "Shift+Up"; enabled: !win.typing && win.activePane === 1; onActivated: win.executeCommand("library.selection.extendUp") }
+    Shortcut { sequence: "Shift+Down"; enabled: !win.typing && win.activePane === 1; onActivated: win.executeCommand("library.selection.extendDown") }
+    Shortcut { sequence: "Right"; enabled: !win.typing; onActivated: win.executeCommand("library.enqueueSelection") }
+    Shortcut { sequence: "Left"; enabled: !win.typing; onActivated: win.executeCommand("library.dequeueSelection") }
+    Shortcut { sequence: "PgDown"; enabled: !win.typing; onActivated: win.executeCommand("library.pageDown") }
+    Shortcut { sequence: "PgUp"; enabled: !win.typing; onActivated: win.executeCommand("library.pageUp") }
+    Shortcut { sequence: "Home"; enabled: !win.typing; onActivated: win.executeCommand("library.first") }
+    Shortcut { sequence: "End"; enabled: !win.typing; onActivated: win.executeCommand("library.last") }
+    Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.executeCommand("selection.activate") }
+    Shortcut { sequence: "E"; enabled: !win.typing && win.activePane === 0; onActivated: win.executeCommand("folder.load") }
+    Shortcut { sequence: "Insert"; enabled: !win.typing; onActivated: win.executeCommand("library.enqueueAlbum") }
     Shortcut {
         sequence: "Delete"
         enabled: !win.typing && ((win.activePane === 1 && libraryList.currentIndex >= 0)
                                  || (win.activePane === 2 && queueList.currentIndex >= 0))
-        onActivated: {
-            if (win.activePane === 2)
-                backend.removeQueueRow(queueList.currentIndex)
-            else
-                win.dequeueLibraryAlbum()
-        }
+        onActivated: win.executeCommand("selection.delete")
     }
-    Shortcut { sequence: "Shift+C"; enabled: !win.typing; onActivated: backend.clearQueue() }
+    Shortcut { sequence: "Shift+C"; enabled: !win.typing; onActivated: win.executeCommand("queue.clear") }
     Shortcut {
         sequence: "Escape"
         enabled: win.typing || help.opened || Object.keys(win.librarySelection).length > 0
-        onActivated: {
-            if (help.opened) {
-                help.close()
-            } else if (win.typing) {
-                if (searchField.text.length > 0)
-                    searchField.clear()
-                else
-                    searchField.focus = false
-            } else {
-                win.clearLibrarySelection()
-            }
-        }
+        onActivated: win.executeCommand("selection.cancel")
     }
 
     // A rescan or filter change invalidates row indexes, so the selection resets.
@@ -1102,7 +1118,7 @@ ApplicationWindow {
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
                                 padding: 6
-                                onClicked: backend.chooseMusicFolder()
+                                onClicked: win.executeCommand("music.addFolder")
                             }
 
                             Button {
@@ -1113,7 +1129,7 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 padding: 6
                                 enabled: backend.rootFolders.length > 0 && !backend.scanning
-                                onClicked: backend.rescan()
+                                onClicked: win.executeCommand("library.rescan")
                             }
                         }
 
@@ -1300,7 +1316,7 @@ ApplicationWindow {
                                     highlighted: true
                                     Material.roundedScale: theme.radius
                                     focusPolicy: Qt.NoFocus
-                                    onClicked: backend.chooseMusicFolder()
+                                    onClicked: win.executeCommand("music.addFolder")
                                     contentItem: Label {
                                         text: emptyChooseFolderButton.text
                                         font: emptyChooseFolderButton.font
@@ -1372,6 +1388,16 @@ ApplicationWindow {
                                     }
                                 }
 
+                            }
+
+                            Label {
+                                objectName: "mediaToolsNotice"
+                                Layout.fillWidth: true
+                                visible: backend.mediaToolsNotice.length > 0
+                                text: backend.mediaToolsNotice
+                                color: theme.colors.yellow || "#e0af68"
+                                font.pixelSize: 11
+                                wrapMode: Text.Wrap
                             }
 
                             TextField {
@@ -2098,7 +2124,7 @@ ApplicationWindow {
                                            : win.mutedColor
                                     strokeWidth: 1.8
                                 }
-                                onClicked: backend.clearQueue()
+                                onClicked: win.executeCommand("queue.clear")
                             }
 
                             Button {
@@ -2107,7 +2133,7 @@ ApplicationWindow {
                                 flat: true
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
-                                onClicked: help.opened ? help.close() : help.open()
+                                onClicked: win.executeCommand("help.toggle")
                             }
                         }
 
@@ -2602,7 +2628,7 @@ ApplicationWindow {
                                                    : (shuffleButton.hovered ? win.coverAccent : theme.foreground)
                                             strokeWidth: 1.9
                                         }
-                                        onClicked: backend.toggleShuffle()
+                                        onClicked: win.executeCommand("shuffle.toggle")
                                     }
 
                                     Button {
@@ -2633,7 +2659,7 @@ ApplicationWindow {
                                                    ? (prevButton.hovered ? win.coverAccent : theme.foreground)
                                                    : win.mutedColor
                                         }
-                                        onClicked: backend.previousTrack()
+                                        onClicked: win.executeCommand("track.previous")
                                     }
                                 }
                             }
@@ -2658,7 +2684,7 @@ ApplicationWindow {
                                 ToolTip.text: text
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
-                                onClicked: backend.togglePlayPause()
+                                onClicked: win.executeCommand("playback.toggle")
 
                                 background: Rectangle {
                                     radius: Math.min(theme.radius, height / 2)
@@ -2719,7 +2745,7 @@ ApplicationWindow {
                                                    ? (nextButton.hovered ? win.coverAccent : theme.foreground)
                                                    : win.mutedColor
                                         }
-                                        onClicked: backend.nextTrack()
+                                        onClicked: win.executeCommand("track.next")
                                     }
 
                                     Button {
@@ -2753,7 +2779,7 @@ ApplicationWindow {
                                                    : (repeatButton.hovered ? win.coverAccent : theme.foreground)
                                             strokeWidth: 1.9
                                         }
-                                        onClicked: backend.cycleRepeat()
+                                        onClicked: win.executeCommand("repeat.cycle")
                                     }
                                 }
                             }
@@ -2910,7 +2936,7 @@ ApplicationWindow {
                                 flat: true
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
-                                onClicked: backend.toggleMute()
+                                onClicked: win.executeCommand("volume.mute")
 
                                 contentItem: Canvas {
                                     id: muteGlyph

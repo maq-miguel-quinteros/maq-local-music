@@ -30,6 +30,8 @@
   "Folder chooser portal closed unexpectedly": "Mappevælgerportalen lukkede uventet",
   "Folder does not exist: %1": "Mappen findes ikke: %1",
   "Folders": "Mapper",
+  "ffmpeg not found. Embedded cover art extraction is disabled.": "ffmpeg blev ikke fundet. Udtræk af indlejret omslagsbillede er deaktiveret.",
+  "ffprobe not found. Showing filenames and folder artwork; install FFmpeg for tags.": "ffprobe blev ikke fundet. Filnavne og mappens omslagsbillede vises; installér FFmpeg for at læse tags.",
   "Format unavailable": "Format ikke tilgængeligt",
   "Keyboard Shortcuts": "Tastaturgenveje",
   "Library": "Bibliotek",

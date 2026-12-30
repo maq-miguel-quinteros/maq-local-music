@@ -1,0 +1,76 @@
+name: Desktop builds
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+          - os: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes dbus libgl1 libxkbcommon-x11-0
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          modules: qtmultimedia
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Test
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- ctest --test-dir build --output-on-failure
+
+      - name: Test
+        if: runner.os != 'Linux'
+        run: ctest --test-dir build --build-config Release --output-on-failure
+
+      - name: Install Windows bundle
+        if: runner.os == 'Windows'
+        run: cmake --install build --prefix stage --config Release
+
+      - name: Stage Windows Qt runtime bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE stage/bin/
+          windeployqt --release --qmldir src --dir stage/bin stage/bin/maq-local-music.exe
+          Compress-Archive -Path stage/bin/* -DestinationPath maq-local-music-windows-x64.zip
+
+      - name: Install macOS bundle
+        if: runner.os == 'macOS'
+        run: cmake --install build --prefix stage --config Release
+
+      - name: Stage macOS app and disk image
+        if: runner.os == 'macOS'
+        run: |
+          APP="stage/maq-local-music.app"
+          mkdir -p "$APP/Contents/Resources"
+          cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+          macdeployqt "$APP" -qmldir=src -dmg
+          du -h stage/maq-local-music.dmg

@@ -1,5 +1,7 @@
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
+#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -17,9 +19,13 @@
 #include "backend.h"
 #include "filepicker.h"
 #include "numpadfilter.h"
+#include "qtfilepicker.h"
 #include "scanner.h"
 #include "theme.h"
 #include "translator.h"
+#ifdef Q_OS_LINUX
+#include "omarchythemeadapter.h"
+#endif
 
 namespace {
 
@@ -96,20 +102,11 @@ public:
 };
 
 QString fakeFfprobe(const QString &directory) {
-    const QString command = directory + "/ffprobe";
-    const QByteArray script =
-        "#!/bin/bash\n"
-        "file=\"${@: -1}\"\n"
-        "base=\"$(basename \"$file\")\"\n"
-        "if [[ \"$base\" == *\"Ocean\"* ]]; then\n"
-        "  printf '{\"format\":{\"duration\":\"215.5\",\"tags\":{\"title\":\"Ocean Waves\",\"artist\":\"Solaris\",\"album\":\"Deep Blue\",\"track\":\"1/2\",\"lyrics\":\"[00:00.00]First line\\\\n[00:10.00]Second line\"}}}'\n"
-        "else\n"
-        "  printf '{\"format\":{\"duration\":\"182.0\",\"tags\":{\"title\":\"Night Drive\",\"artist\":\"Luna\",\"album\":\"Midnight\",\"track\":\"2\"}}}'\n"
-        "fi\n";
-    QFile file(command);
-    if (file.open(QIODevice::WriteOnly))
-        file.write(script);
-    QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    Q_UNUSED(directory);
+    QString command = QCoreApplication::applicationDirPath() + "/maq-local-music_fake_ffprobe";
+#ifdef Q_OS_WIN
+    command += ".exe";
+#endif
     return command;
 }
 
@@ -480,6 +477,7 @@ private slots:
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot}, false, ffprobe);
 
+        QVERIFY(!backend.mediaToolsNotice().contains("ffprobe not found"));
         QTRY_COMPARE(backend.totalTrackCount(), 2);
         QTRY_VERIFY(!backend.scanning());
 
@@ -599,15 +597,38 @@ private slots:
         QTRY_COMPARE(backend.totalTrackCount(), 1);
     }
 
-    void themeFallsBack() {
+    void backendReportsMissingFfprobeWithoutBlockingDiscovery() {
         QTemporaryDir dir;
-        Theme theme(dir.path());
+        const QString musicRoot = dir.path() + "/Music";
+        const QString albumFolder = musicRoot + "/Artist/Album";
+        QVERIFY(QDir().mkpath(albumFolder));
+        QVERIFY(write(albumFolder + "/01 - Test Track.mp3", "audio"));
+        auto *audio = new FakeAudioEngine;
+        auto *picker = new FakeFilePicker;
+        Backend backend(audio, picker, dir.path() + "/state.json", {}, false,
+                        dir.path() + "/missing-ffprobe");
+
+        QVERIFY(backend.mediaToolsNotice().isEmpty());
+        backend.addRootFolder(musicRoot);
+        QVERIFY(backend.mediaToolsNotice().contains("ffprobe not found"));
+        QTRY_COMPARE(backend.totalTrackCount(), 1);
+        QTRY_VERIFY(!backend.scanning());
+        auto *library = qobject_cast<LibraryModel *>(backend.libraryModel());
+        QVERIFY(library);
+        QCOMPARE(library->trackAt(0).title, QString("Test Track"));
+        QCOMPARE(library->trackAt(0).artist, QString("Artist"));
+        QCOMPARE(library->trackAt(0).album, QString("Album"));
+    }
+
+    void themeFallsBack() {
+        Theme theme;
         QCOMPARE(theme.accent(), QColor("#FFD60A"));
         QCOMPARE(theme.accentForeground(), QColor("black"));
         QVERIFY(!theme.light());
         QCOMPARE(theme.radius(), 0);
     }
 
+#ifdef Q_OS_LINUX
     void themeReadsThePalette() {
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkpath("theme"));
@@ -618,7 +639,10 @@ private slots:
                                                          "foreground = '#202020'\n"
                                                          "color1 = \"#aa0000\"\n"));
 
-        Theme theme(dir.path());
+        OmarchyThemeAdapter adapter(dir.path());
+        Theme theme;
+        connect(&adapter, &OmarchyThemeAdapter::changed, &theme, &Theme::applySystemTheme);
+        theme.applySystemTheme(adapter.colors(), adapter.light(), adapter.radius());
         QCOMPARE(theme.accent(), QColor("#112233"));
         QCOMPARE(theme.accentForeground(), QColor("white"));
         QCOMPARE(theme.background(), QColor("#fafafa"));
@@ -637,7 +661,10 @@ private slots:
         QVERIFY(events.listen(hypr.filePath("events.sock")));
 
         // Once on start, and once more when the event socket connects.
-        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        OmarchyThemeAdapter adapter(dir.path(), nullptr, command, events.fullServerName());
+        Theme theme;
+        connect(&adapter, &OmarchyThemeAdapter::changed, &theme, &Theme::applySystemTheme);
+        theme.applySystemTheme(adapter.colors(), adapter.light(), adapter.radius());
         QTRY_VERIFY(events.hasPendingConnections());
         QLocalSocket *hyprland = events.nextPendingConnection();
         QTRY_COMPARE(lines(hypr.filePath("calls")), 2);
@@ -660,7 +687,10 @@ private slots:
         QTemporaryDir dir, hypr;
         const QString command = fakeHyprctl(hypr.path());
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
-        Theme theme(dir.path(), nullptr, command, hypr.filePath("events.sock"));
+        OmarchyThemeAdapter adapter(dir.path(), nullptr, command, hypr.filePath("events.sock"));
+        Theme theme;
+        connect(&adapter, &OmarchyThemeAdapter::changed, &theme, &Theme::applySystemTheme);
+        theme.applySystemTheme(adapter.colors(), adapter.light(), adapter.radius());
         QTRY_COMPARE(theme.radius(), 4);
 
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":8}"));
@@ -669,6 +699,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
         QTRY_COMPARE(theme.radius(), 8);
     }
+#endif
 
     void translatorFallsBackToEnglish() {
         QTemporaryDir dir;
@@ -786,6 +817,25 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void qtFilePickerCanBeCancelled() {
+        QtFilePicker picker;
+        QSignalSpy cancelled(&picker, &FilePicker::cancelled);
+        picker.pickFolder(QStringLiteral("Choose a folder"));
+
+        QFileDialog *dialog = nullptr;
+        QTRY_VERIFY(([&] {
+            for (QWidget *widget : QApplication::topLevelWidgets()) {
+                if (auto *fileDialog = qobject_cast<QFileDialog *>(widget)) {
+                    dialog = fileDialog;
+                    return true;
+                }
+            }
+            return false;
+        })());
+        dialog->reject();
+        QTRY_COMPARE(cancelled.size(), 1);
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language, theme, and music folder so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -796,7 +846,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot}, false, fakeFfprobe(dir.path()));
@@ -976,6 +1026,14 @@ private slots:
         QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.currentQueueIndex(), 1);
         QTRY_VERIFY(nextButtonForAnimation->property("scale").toReal() < 1);
+        const QPoint previousButtonPoint = previousButtonForAnimation->mapToScene(
+            QPointF(previousButtonForAnimation->width() / 2, previousButtonForAnimation->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, previousButtonPoint);
+        QCOMPARE(backend.currentQueueIndex(), 0);
+        const QPoint nextButtonPoint = nextButtonForAnimation->mapToScene(
+            QPointF(nextButtonForAnimation->width() / 2, nextButtonForAnimation->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, nextButtonPoint);
+        QCOMPARE(backend.currentQueueIndex(), 1);
         QTest::keyClick(window, Qt::Key_X);
         QCOMPARE(backend.currentQueueIndex(), 0);
         QTRY_VERIFY(previousButtonForAnimation->property("scale").toReal() < 1);
@@ -1126,7 +1184,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot}, false, fakeFfprobe(dir.path()));
@@ -1331,7 +1389,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot}, false, fakeFfprobe(dir.path()));
@@ -1397,7 +1455,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
@@ -1487,7 +1545,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
@@ -1596,7 +1654,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},
@@ -1810,7 +1868,7 @@ private slots:
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
+        Theme theme;
         auto *audio = new FakeAudioEngine;
         auto *picker = new FakeFilePicker;
         Backend backend(audio, picker, dir.path() + "/state.json", {musicRoot},

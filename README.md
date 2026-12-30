@@ -65,9 +65,21 @@ cmake --install build --prefix ~/.local
 ```
 
 Requirements: CMake 3.21+, a C++17 compiler, and Qt 6.8+ with Core, Gui,
-Network, Qml, Quick, QuickControls2, DBus, Multimedia, Concurrent and Test.
-`ffmpeg`/`ffprobe` are optional at build time; when present, the app uses them to
-read tags and extract embedded cover art. On Omarchy:
+Widgets, Network, Qml, Quick, QuickControls2, Multimedia, Concurrent and Test.
+Linux builds use Qt DBus for the xdg-desktop-portal folder chooser; Windows
+and macOS builds use Qt's native folder dialog and do not include the portal
+integration. On Linux, configure with `-DMAQ_USE_XDG_DESKTOP_PORTAL=OFF` to
+use Qt's native folder dialog instead.
+The `Desktop builds` workflow checks compilation on all three desktop systems;
+Windows/macOS bundles are currently staged in CI only and are not published
+downloads.
+`ffprobe` and `ffmpeg` are optional runtime tools discovered through `PATH`.
+Without `ffprobe`, the app still discovers and plays files using their
+filenames and nearby folder artwork, and shows a notice that tags are
+unavailable. Without `ffmpeg`, embedded cover extraction is disabled while
+nearby artwork still works. The app does not bundle these tools yet.
+Persistent state and artwork cache use Qt's `AppDataLocation`; the initial
+music folder uses Qt's `MusicLocation`. On Omarchy:
 
 ```bash
 omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-wayland ffmpeg
@@ -81,7 +93,7 @@ omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg
 - **Playing Queue**: Play, pause, seek, shuffle, cycle repeat (Off / All / One), reorder tracks, remove items, and restore your queue across launches.
 - **Lyrics**: Reads lyrics from track metadata. Timed LRC lyrics follow the current line during playback; plain lyrics are shown without highlighting; tracks without lyrics show `sin letra en los metadatos`.
 - **Player bar**: Album cover, transport controls, vertical volume with mute toggle, and a 12-band spectrum visualizer driven by the decoded audio.
-- **Omarchy Native**: Follows the active Omarchy theme (light or dark), Hyprland window rounding, and desktop language live, and opens folders via `xdg-desktop-portal`.
+- **Desktop integration**: On Linux, follows the Omarchy theme (light or dark), Hyprland window rounding and desktop language live, and opens folders via `xdg-desktop-portal`. Other platforms use the built-in neutral theme and Qt's native folder dialog.
 
 ## Keyboard Shortcuts
 

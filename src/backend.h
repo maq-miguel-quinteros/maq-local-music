@@ -58,6 +58,7 @@ class Backend : public QObject {
     Q_PROPERTY(int scanDone READ scanDone NOTIFY scanningChanged)
     Q_PROPERTY(int scanTotal READ scanTotal NOTIFY scanningChanged)
     Q_PROPERTY(QString statusError READ statusError NOTIFY statusErrorChanged)
+    Q_PROPERTY(QString mediaToolsNotice READ mediaToolsNotice NOTIFY rootFoldersChanged)
 
 public:
     enum RepeatMode {
@@ -122,6 +123,7 @@ public:
     int scanDone() const { return m_scanDone; }
     int scanTotal() const { return m_scanTotal; }
     QString statusError() const { return m_statusError; }
+    QString mediaToolsNotice() const;
 
     Q_INVOKABLE void chooseMusicFolder();
     Q_INVOKABLE void addRootFolder(const QString &path);
@@ -209,6 +211,8 @@ private:
 
     QString m_stateFile;
     QString m_ffprobe;
+    QString m_ffmpeg;
+    bool m_ffprobeAvailable = false;
     QStringList m_rootFolders;
     QString m_selectedFolder;
     QString m_searchQuery;

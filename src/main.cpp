@@ -2,7 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QIcon>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
@@ -16,9 +16,12 @@
 #include "numpadfilter.h"
 #include "theme.h"
 #include "translator.h"
+#ifdef Q_OS_LINUX
+#include "omarchythemeadapter.h"
+#endif
 
 int main(int argc, char *argv[]) {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.setApplicationName("maq-local-music");
     app.setApplicationVersion("0.1.3");
 
@@ -43,10 +46,15 @@ int main(int argc, char *argv[]) {
     }
 
     Theme theme;
+#ifdef Q_OS_LINUX
+    OmarchyThemeAdapter omarchyTheme;
+    theme.applySystemTheme(omarchyTheme.colors(), omarchyTheme.light(), omarchyTheme.radius());
+    QObject::connect(&omarchyTheme, &OmarchyThemeAdapter::changed, &theme, &Theme::applySystemTheme);
+#endif
     Backend backend(nullptr, nullptr, {}, cliRoots);
 
     // Numpad keys carry Qt::KeypadModifier, which Shortcut sequences cannot
-    // express, so they are routed to Main.qml's numpadAction(int) here. The
+    // express, so they are routed to Main.qml's numpadAction(string) here. The
     // filter sits on the application and is installed before the QML loads
     // so it runs ahead of the Shortcut map: it vetoes ShortcutOverride for
     // mapped keypad digits, keeping "1"/"2"/"3" pane switching exclusive to

@@ -5,8 +5,8 @@
 
 class QWindow;
 
-// Abstract folder picker so production uses xdg-desktop-portal and tests can
-// inject a deterministic fake without touching D-Bus.
+// Abstract folder picker so platform integrations can be replaced by
+// deterministic fakes in tests.
 class FilePicker : public QObject {
     Q_OBJECT
 
@@ -21,3 +21,5 @@ signals:
     void cancelled();
     void failed(const QString &reason);
 };
+
+FilePicker *createDefaultFilePicker(QObject *parent = nullptr);

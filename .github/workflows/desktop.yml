@@ -47,8 +47,12 @@ jobs:
         run: dbus-run-session -- ctest --test-dir build --output-on-failure --verbose
 
       - name: Test
-        if: runner.os != 'Linux'
+        if: runner.os == 'macOS'
         run: ctest --test-dir build --build-config Release --output-on-failure --verbose
+
+      - name: Test Windows
+        if: runner.os == 'Windows'
+        run: .\build\Release\maq-local-music_tests.exe -v1
 
       - name: Install Windows bundle
         if: runner.os == 'Windows'

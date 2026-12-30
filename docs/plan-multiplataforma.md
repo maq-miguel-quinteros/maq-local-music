@@ -172,9 +172,12 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   primera ejecución con Qt 6.10.2, Linux compiló pero falló una aserción sobre
   una escala animada transitoria. La siguiente ejecución pasó en Linux; macOS
   falló la aserción de feedback visual de play/pausa y Windows volvió a
-  reportar un fallo de CTest sin detalles del proceso. Se conserva la
-  verificación funcional del toggle y se quita esa aserción visual dependiente
-  del entorno; CI emite salida CTest detallada. Falta repetir la matriz.
+  reportar un fallo de CTest sin detalles del proceso. Se conserva la verificación funcional del toggle y se quita esa aserción visual
+  dependiente del entorno; Linux y macOS pasan tests y macOS completa el
+  staging del `.app`/`.dmg`. Windows compila, pero su proceso de test termina
+  con código 1 sin salida útil incluso con CTest verbose; la próxima ejecución
+  invocará QtTest directamente en modo detallado. Falta confirmar Windows y
+  repetir la matriz completa.
 - Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
   en macOS y AppImage o paquete Linux más el paquete Arch existente.
 - **En curso**: generación de bundles Qt temporales Windows/macOS. Los

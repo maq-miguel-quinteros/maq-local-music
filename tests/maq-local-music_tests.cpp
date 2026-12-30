@@ -967,21 +967,48 @@ private slots:
         QVERIFY(title);
         QCOMPARE(title->property("text").toString(), backend.currentTitle());
 
-        // N advances to next track, Space pauses, M mutes
-        QTest::keyClick(window, 'N');
+        // C advances, X goes back, Space toggles playback without committing
+        // a folder cursor, and Z/V control shuffle/repeat.
+        auto *nextButtonForAnimation = item(window->contentItem(), "nextButton");
+        auto *previousButtonForAnimation = item(window->contentItem(), "prevButton");
+        auto *playPauseForAnimation = item(window->contentItem(), "playPauseButton");
+        QVERIFY(nextButtonForAnimation && previousButtonForAnimation && playPauseForAnimation);
+        QTest::keyClick(window, Qt::Key_C);
+        QCOMPARE(backend.currentQueueIndex(), 1);
+        QTRY_VERIFY(nextButtonForAnimation->property("scale").toReal() < 1);
+        QTest::keyClick(window, Qt::Key_X);
+        QCOMPARE(backend.currentQueueIndex(), 0);
+        QTRY_VERIFY(previousButtonForAnimation->property("scale").toReal() < 1);
+        QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.currentQueueIndex(), 1);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(!backend.playing());
+        QTRY_VERIFY(playPauseForAnimation->property("scale").toReal() < 1);
         QTest::keyClick(window, 'M');
         QVERIFY(backend.muted());
+        const bool shuffleBefore = backend.shuffle();
+        QTest::keyClick(window, Qt::Key_Z);
+        QCOMPARE(backend.shuffle(), !shuffleBefore);
+        const int repeatBefore = backend.repeatMode();
+        QTest::keyClick(window, Qt::Key_V);
+        QCOMPARE(backend.repeatMode(), (repeatBefore + 1) % 3);
+        const int trackBeforeQ = backend.currentQueueIndex();
+        QTest::keyClick(window, Qt::Key_Q);
+        QCOMPARE(backend.currentQueueIndex(), trackBeforeQ);
+        QTest::keyClick(window, Qt::Key_Z);
+        QCOMPARE(backend.shuffle(), shuffleBefore);
 
-        // Search field takes '/' and disables single-key shortcuts while typing
-        QTest::keyClick(window, '/');
+        // The Spanish º key and Ctrl+F focus search; mapped shortcuts don't
+        // fire while typing.
+        QTest::keyClick(window, Qt::Key_masculine);
         auto *search = item(window->contentItem(), "searchField");
         QVERIFY(search);
         QTRY_VERIFY(search->property("activeFocus").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!search->property("activeFocus").toBool());
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(search->property("activeFocus").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
 
         // The Play button caption reads on the accent: black on the fallback yellow.
         auto *button = item(window->contentItem(), "playPauseButton");
@@ -1637,6 +1664,18 @@ private slots:
         // Numpad 5 also moves up (numpad Enter is the activate key).
         QTest::keyClick(window, Qt::Key_5, Qt::KeypadModifier);
         QTRY_COMPARE(queueList->property("currentIndex").toInt(), 0);
+        // Repeated keypresses from holding 2/5 keep moving the queue cursor.
+        queueList->setProperty("currentIndex", 1);
+        QKeyEvent keypadUpRepeat(QEvent::KeyPress, Qt::Key_5, Qt::KeypadModifier,
+                                 QString(), true);
+        QKeyEvent keypadDownRepeat(QEvent::KeyPress, Qt::Key_2, Qt::KeypadModifier,
+                                   QString(), true);
+        QCoreApplication::sendEvent(window, &keypadUpRepeat);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 0);
+        QCoreApplication::sendEvent(window, &keypadDownRepeat);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 1);
+        QCoreApplication::sendEvent(window, &keypadUpRepeat);
+        QTRY_COMPARE(queueList->property("currentIndex").toInt(), 0);
 
         // 6/4 move the item and the cursor follows it.
         auto *queueModel = qobject_cast<QueueModel *>(backend.queueModel());
@@ -1707,7 +1746,14 @@ private slots:
         QCoreApplication::sendEvent(window, &keypadEnter);
         QTRY_VERIFY(backend.playing());
 
-        // Numpad 9/7 raise and lower the volume; 8 mutes and unmutes,
+        audio->triggerPosition(20000);
+        QTest::keyClick(window, Qt::Key_1, Qt::KeypadModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(backend.positionMs(), qint64(15000));
+        QTest::keyClick(window, Qt::Key_3, Qt::KeypadModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(backend.positionMs(), qint64(20000));
+
+        // Shift+1/3 seek in five-second steps; keypad 9/7 raise and lower
+        // the volume; 8 mutes and unmutes,
         // restoring the volume from before the mute.
         const double volumeBefore = backend.volume();
         QTest::keyClick(window, Qt::Key_9, Qt::KeypadModifier);

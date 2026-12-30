@@ -37,6 +37,10 @@ ApplicationWindow {
     property point queueDragPosition: Qt.point(0, 0)
     property point libraryDragPosition: Qt.point(0, 0)
     property int columnWidthRevision: 0
+    property real previousKeyFeedbackScale: 1
+    property real nextKeyFeedbackScale: 1
+    property real playPauseKeyFeedbackScale: 1
+    property bool playPauseKeyPressed: false
     // Library multi-selection: row index -> true, plus the anchor row for ranges.
     property var librarySelection: ({})
     property int librarySelectionAnchor: -1
@@ -62,6 +66,77 @@ ApplicationWindow {
         return Qt.rgba(a.r + (b.r - a.r) * t,
                        a.g + (b.g - a.g) * t,
                        a.b + (b.b - a.b) * t, 1)
+    }
+
+    function animateTrackSkip(next) {
+        if (next)
+            nextSkipAnimation.restart()
+        else
+            previousSkipAnimation.restart()
+    }
+
+    function animatePlayPauseKey() {
+        playPauseKeyAnimation.restart()
+    }
+
+    SequentialAnimation {
+        id: playPauseKeyAnimation
+        ParallelAnimation {
+            PropertyAction { target: win; property: "playPauseKeyPressed"; value: true }
+            NumberAnimation {
+                target: win
+                property: "playPauseKeyFeedbackScale"
+                to: 0.94
+                duration: 65
+                easing.type: Easing.OutCubic
+            }
+        }
+        ParallelAnimation {
+            PropertyAction { target: win; property: "playPauseKeyPressed"; value: false }
+            NumberAnimation {
+                target: win
+                property: "playPauseKeyFeedbackScale"
+                to: 1
+                duration: 130
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
+
+    SequentialAnimation {
+        id: previousSkipAnimation
+        NumberAnimation {
+            target: win
+            property: "previousKeyFeedbackScale"
+            to: 0.88
+            duration: 65
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: win
+            property: "previousKeyFeedbackScale"
+            to: 1
+            duration: 130
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    SequentialAnimation {
+        id: nextSkipAnimation
+        NumberAnimation {
+            target: win
+            property: "nextKeyFeedbackScale"
+            to: 0.88
+            duration: 65
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: win
+            property: "nextKeyFeedbackScale"
+            to: 1
+            duration: 130
+            easing.type: Easing.OutCubic
+        }
     }
 
     ListModel { id: libraryColumns }
@@ -562,8 +637,7 @@ ApplicationWindow {
             queueList.currentIndex = edge < 0 ? 0 : queueList.count - 1
     }
 
-    // NumpadFilter routes top-row "/" here (the Shortcut was removed because
-    // it also claimed the keypad "/", which dequeues the cursor's artist).
+    // NumpadFilter routes the layout-specific º key here.
     function focusSearch() {
         if (!typing)
             searchField.forceActiveFocus()
@@ -577,7 +651,7 @@ ApplicationWindow {
 
     // Numpad actions routed from NumpadFilter (src/numpadfilter.h). The
     // keypad owns the queue pane: navigation keys move its cursor, 4/6
-    // reorder the track under it, and 5 plays it.
+    // reorder the track under it, and Enter plays it.
     function numpadAction(action) {
         if (numpadBlocked())
             return
@@ -598,6 +672,8 @@ ApplicationWindow {
         if (action === 21) { backend.toggleMute(); return }
         if (action === 22) { enqueueLibraryArtist(); return }
         if (action === 23) { dequeueLibraryArtist(); return }
+        if (action === 24) { backend.seek(backend.positionMs - 5000); return }
+        if (action === 25) { backend.seek(backend.positionMs + 5000); return }
         if (action === 9) {
             // In the queue pane '+' duplicates the current row; elsewhere it
             // enqueues the library selection as before.
@@ -800,17 +876,13 @@ ApplicationWindow {
 
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: win.activePane === 0 ? win.commitFolderCursor() : backend.togglePlayPause() }
-    Shortcut { sequence: "N"; enabled: !win.typing; onActivated: backend.nextTrack() }
-    Shortcut { sequence: "P"; enabled: !win.typing; onActivated: backend.previousTrack() }
-    // "S" used to toggle shuffle but now belongs to the WASD folder
-    // navigation; shuffle stays reachable from the transport buttons.
-    Shortcut { sequence: "L"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
+    Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: { win.animatePlayPauseKey(); backend.togglePlayPause() } }
+    Shortcut { sequence: "C"; enabled: !win.typing; onActivated: { win.animateTrackSkip(true); backend.nextTrack() } }
+    Shortcut { sequence: "X"; enabled: !win.typing; onActivated: { win.animateTrackSkip(false); backend.previousTrack() } }
+    Shortcut { sequence: "Z"; enabled: !win.typing; onActivated: backend.toggleShuffle() }
+    Shortcut { sequence: "V"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
     Shortcut { sequence: "M"; enabled: !win.typing; onActivated: backend.toggleMute() }
-    // "/" lives in NumpadFilter: top row focuses search, keypad dequeues
-    // the cursor's artist — a Shortcut cannot tell them apart.
     Shortcut { sequence: "Ctrl+F"; onActivated: searchField.forceActiveFocus() }
     Shortcut { sequence: "O"; enabled: !win.typing; onActivated: backend.chooseMusicFolder() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseMusicFolder() }
@@ -2542,6 +2614,7 @@ ApplicationWindow {
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         enabled: backend.queueCount > 0
+                                        scale: win.previousKeyFeedbackScale * (hovered ? 1.04 : 1)
                                         implicitWidth: 46
                                         implicitHeight: 42
                                         padding: 0
@@ -2589,14 +2662,14 @@ ApplicationWindow {
 
                                 background: Rectangle {
                                     radius: Math.min(theme.radius, height / 2)
-                                    color: playPauseButton.pressed
+                                    color: playPauseButton.pressed || win.playPauseKeyPressed
                                            ? Qt.darker(win.coverAccent, 1.15)
                                            : (playPauseButton.hovered
                                               ? Qt.lighter(win.coverAccent, 1.18)
                                               : win.coverAccent)
                                     Behavior on color { ColorAnimation { duration: 90 } }
                                 }
-                                scale: playPauseButton.hovered ? 1.04 : 1
+                                scale: win.playPauseKeyFeedbackScale * (playPauseButton.hovered ? 1.04 : 1)
                                 Behavior on scale {
                                     NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                                 }
@@ -2627,6 +2700,7 @@ ApplicationWindow {
                                         Material.roundedScale: theme.radius
                                         focusPolicy: Qt.NoFocus
                                         enabled: backend.queueCount > 0
+                                        scale: win.nextKeyFeedbackScale * (hovered ? 1.04 : 1)
                                         implicitWidth: 46
                                         implicitHeight: 42
                                         padding: 0
@@ -3003,9 +3077,10 @@ ApplicationWindow {
 
             Repeater {
                 model: [
-                    { keys: "Space", action: qsTr("Play or pause; in folders, load the folder under the cursor") },
-                    { keys: "N / P", action: qsTr("Next or previous track") },
-                    { keys: "L", action: qsTr("Cycle repeat") },
+                    { keys: "Space", action: qsTr("Play or pause") },
+                    { keys: "C / X", action: qsTr("Next or previous track") },
+                    { keys: "V", action: qsTr("Cycle repeat") },
+                    { keys: "Z", action: qsTr("Toggle shuffle") },
                     { keys: "M", action: qsTr("Mute or unmute") },
                     { keys: "1 / 2 / 3", action: qsTr("Focus folders, library, or queue") },
                     { keys: "WASD", action: qsTr("Move around folders") },
@@ -3017,17 +3092,19 @@ ApplicationWindow {
                     { keys: "PageUp / PageDown", action: qsTr("Library: jump to album start/end") },
                     { keys: "Home / End", action: qsTr("Library: first/last track") },
                     { keys: "Return", action: qsTr("Play selected folder, track, or queue item") },
-                    { keys: "Numpad 8/2/5/4/6", action: qsTr("Queue: move selection; 4/6 reorder") },
+                    { keys: "Numpad 5 / 2", action: qsTr("Queue: hold to move the selection up/down") },
+                    { keys: "Numpad 8/4/6", action: qsTr("Mute; 4/6 reorder the queue") },
                     { keys: "Numpad Enter", action: qsTr("Play queue item") },
                     { keys: "Numpad + / -", action: qsTr("Add/remove library track to queue") },
-                    { keys: "Numpad 1/3, 7/9", action: qsTr("Page or jump to first/last row") },
+                    { keys: "Numpad 1/3, 7/9", action: qsTr("Page by 10 rows; lower/raise volume") },
+                    { keys: "Shift+Numpad 1/3", action: qsTr("Seek backward/forward 5 seconds") },
                     { keys: "Delete", action: qsTr("Remove selected item from queue") },
                     { keys: "Shift+C", action: qsTr("Clear queue") },
-                    { keys: "/", action: qsTr("Search library") },
+                    { keys: "º / Ctrl+F", action: qsTr("Search library") },
                     { keys: "O", action: qsTr("Add music folder") },
                     { keys: "R", action: qsTr("Rescan library") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
+                    { keys: "Ctrl+Q", action: qsTr("Quit") }
                 ]
                 delegate: RowLayout {
                     required property var modelData

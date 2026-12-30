@@ -88,8 +88,9 @@ omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg
 | Key | Action |
 | --- | --- |
 | `Space` | Play or pause |
-| `N` / `P` | Next or previous track |
-| `S` / `L` | Toggle shuffle / cycle repeat |
+| `C` / `X` | Next or previous track |
+| `Z` | Toggle shuffle |
+| `V` | Cycle repeat |
 | `M` | Mute or unmute |
 | `1` / `2` / `3` | Focus folders, library, or queue |
 | `Up` / `Down` | Move selection |
@@ -98,11 +99,15 @@ omarchy-pkg-add base-devel cmake qt6-base qt6-declarative qt6-multimedia qt6-svg
 | `A` | Append selected track(s) or folder to queue |
 | `Delete` | Remove selected item from queue |
 | `Shift+C` | Clear queue |
-| `/` or `Ctrl+F` | Search library |
+| `º` or `Ctrl+F` | Search library |
 | `O` or `Ctrl+O` | Add music folder |
 | `R` or `F5` | Rescan library |
 | `?` or `F1` | Show or hide the shortcuts |
-| `Q` or `Ctrl+Q` | Quit |
+| `Ctrl+Q` | Quit |
+
+In the queue pane, hold **Numpad 5** to move the selection up or **Numpad 2**
+to move it down. Numpad 4/6 reorder the selected item; 1/3 page by 10 rows;
+Numpad Enter plays it. Shift+Numpad 1/3 seeks backward/forward by 5 seconds.
 
 ## Support
 

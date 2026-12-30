@@ -25,12 +25,8 @@ configure_args=(
 )
 
 curl -fL --retry 3 -o "$archive" https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
-# sha256sum on Linux; shasum -a 256 on macOS
-if command -v sha256sum >/dev/null 2>&1; then
-  echo "$sha256  $archive" | sha256sum --check
-else
-  echo "$sha256  $archive" | shasum -a 256 --check
-fi
+# shasum is available on both Linux (Perl) and macOS; it accepts --check on both.
+echo "$sha256  $archive" | shasum -a 256 --check
 tar -xf "$archive" -C "$build_root"
 cd "$source_dir"
 ./configure "${configure_args[@]}"

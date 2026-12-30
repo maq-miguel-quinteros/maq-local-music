@@ -168,8 +168,12 @@ y plugins puedan evaluarse después sin reescribir el núcleo.
   `windows-latest`, `macos-latest` y `ubuntu-latest` con Qt 6.10.2.
 - El workflow está configurado para compilar y ejecutar la suite en los tres
   runners. Los fakes de `ffprobe` ahora son un ejecutable auxiliar C++
-  portable; las pruebas de Omarchy/Hyprland siguen siendo solo Linux. Falta
-  confirmar los resultados de esos runners.
+  portable; las pruebas de Omarchy/Hyprland siguen siendo solo Linux. En la
+  ejecución con Qt 6.10.2, Linux compiló pero falló una aserción que esperaba
+  observar una escala animada transitoria; Windows compiló pero CTest reportó
+  fallo sin incluir el detalle del test. Se cambió la prueba para observar la
+  señal de cambio de escala y CI ahora emite salida de tests detallada.
+  macOS sigue en ejecución; falta volver a correr la matriz con esos ajustes.
 - Publicar artefactos beta por SO: paquete instalable/ZIP en Windows, `.dmg`
   en macOS y AppImage o paquete Linux más el paquete Arch existente.
 - **En curso**: generación de bundles Qt temporales Windows/macOS. Los

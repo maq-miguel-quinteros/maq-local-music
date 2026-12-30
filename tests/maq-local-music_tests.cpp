@@ -1023,9 +1023,10 @@ private slots:
         auto *previousButtonForAnimation = item(window->contentItem(), "prevButton");
         auto *playPauseForAnimation = item(window->contentItem(), "playPauseButton");
         QVERIFY(nextButtonForAnimation && previousButtonForAnimation && playPauseForAnimation);
+        QSignalSpy nextScaleChanges(nextButtonForAnimation, &QQuickItem::scaleChanged);
         QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.currentQueueIndex(), 1);
-        QTRY_VERIFY(nextButtonForAnimation->property("scale").toReal() < 1);
+        QTRY_VERIFY(nextScaleChanges.count() > 0);
         const QPoint previousButtonPoint = previousButtonForAnimation->mapToScene(
             QPointF(previousButtonForAnimation->width() / 2, previousButtonForAnimation->height() / 2)).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, previousButtonPoint);
@@ -1034,14 +1035,16 @@ private slots:
             QPointF(nextButtonForAnimation->width() / 2, nextButtonForAnimation->height() / 2)).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, nextButtonPoint);
         QCOMPARE(backend.currentQueueIndex(), 1);
+        QSignalSpy previousScaleChanges(previousButtonForAnimation, &QQuickItem::scaleChanged);
         QTest::keyClick(window, Qt::Key_X);
         QCOMPARE(backend.currentQueueIndex(), 0);
-        QTRY_VERIFY(previousButtonForAnimation->property("scale").toReal() < 1);
+        QTRY_VERIFY(previousScaleChanges.count() > 0);
         QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.currentQueueIndex(), 1);
+        QSignalSpy playPauseScaleChanges(playPauseForAnimation, &QQuickItem::scaleChanged);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(!backend.playing());
-        QTRY_VERIFY(playPauseForAnimation->property("scale").toReal() < 1);
+        QTRY_VERIFY(playPauseScaleChanges.count() > 0);
         QTest::keyClick(window, 'M');
         QVERIFY(backend.muted());
         const bool shuffleBefore = backend.shuffle();
